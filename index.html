@@ -383,6 +383,7 @@
       <h2>ملف Excel</h2>
       <p class="small">بينزل على موبايلك في تنزيلات Chrome (مش بيتبعت على واتساب). الملف فيه 4 شيتات: الطلاب والحضور والمدفوعات والامتحانات.</p>
       <button class="btn gold" id="btnXlsx">⬇️ تنزيل Excel (الكل)</button>
+      <button class="btn" id="btnTpl" style="margin-top:8px">📄 تحميل ملف فاضي</button>
       <label for="xlsFile" style="margin-top:12px">استيراد طلاب من Excel أو CSV</label>
       <input type="file" id="xlsFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       <p class="small">أول صف عناوين. الأعمدة: كود، الاسم، المجموعة، الصف، ولي الأمر، رقم ولي الأمر، المصاريف الشهرية، تاريخ البداية. لو الكود موجود بيتحدّث الطالب، ولو فاضي بيتضاف طالب جديد. الأفضل تنزّل ملف الطلاب من هنا الأول وتعدّل عليه.</p>
@@ -1311,6 +1312,7 @@ function amrCardSvg(s, showPh){
     body.forEach(function(r){
       var name = String(cell(r,"name")).trim();
       if(!name){ skipped++; return; }
+      if(/^\(?\s*مثال/.test(name)){ skipped++; return; }
       var c = parseInt(toEn(cell(r,"code")),10), ex = c ? byCode(c) : null;
       var rec = {group:String(cell(r,"group")).trim(), stage:String(cell(r,"stage")).trim(), parent:String(cell(r,"parent")).trim(), phone:normPhone(cell(r,"phone")), fee:Number(toEn(cell(r,"fee")))||0, start:normDate(cell(r,"start"))};
       if(ex){
@@ -1328,6 +1330,23 @@ function amrCardSvg(s, showPh){
     });
     return {added:added, updated:updated, skipped:skipped};
   }
+  function templateSheets(){
+    var head = ["كود","الاسم","المجموعة","الصف","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية"];
+    var ins = [["تعليمات استخدام الملف"],
+      ["1) املا شيت (الطلاب): كل طالب في صف، وابدأ من تحت صف المثال."],
+      ["2) صف المثال (اسمه بيبدأ بكلمة مثال) مش بيتستورد، تقدر تمسحه أو تسيبه."],
+      ["3) الاسم هو العمود الوحيد المطلوب. باقي الأعمدة اختيارية."],
+      ["4) كود: سيبه فاضي للطالب الجديد وهيتدّيله كود تلقائي. لو كتبت كود طالب موجود في البرنامج، بيتحدّث بياناته."],
+      ["5) المجموعة: اكتبها بنفس الاسم اللي في البرنامج (مثال: ٢ ثانوي - السبت)."],
+      ["6) رقم ولي الأمر: لو Excel شال الصفر من الأول مش مشكلة، البرنامج بيصلحه."],
+      ["7) تاريخ البداية بالشكل 2026-10-01 (سنة-شهر-يوم)."],
+      ["8) متغيّرش أسماء العناوين في الصف الأول ولا ترتيبها."],
+      ["9) احفظ الملف، وبعدين في البرنامج: تاب البيانات > استيراد طلاب من Excel أو CSV."]];
+    return [
+      {name:"الطلاب", rows:[head, ["", "مثال - احذف الصف ده", "٢ ثانوي - السبت", "تانية ثانوي", "ولي أمر مثال", "01000000000", 300, "2026-10-01"]], widths:[8,26,22,18,20,16,16,14]},
+      {name:"تعليمات", rows:ins, widths:[110]}
+    ];
+  }
   function wireV3(){
     $("btnXlsx").onclick = function(){
       try{
@@ -1338,6 +1357,17 @@ function amrCardSvg(s, showPh){
         setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
         $("xlsNote").textContent = "اتنزّل ملف lesson-data-" + todayISO() + ".xlsx. دوّر عليه في تنزيلات Chrome أو مدير الملفات.";
         toast("جاري تنزيل ملف Excel", true);
+      }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
+    };
+    $("btnTpl").onclick = function(){
+      try{
+        var blob = buildWorkbook(templateSheets());
+        var url = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = url; a.download = "ملف-الطلاب-فاضي.xlsx";
+        document.body.appendChild(a); a.click();
+        setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+        $("xlsNote").textContent = "اتنزّل الملف الفاضي (ملف-الطلاب-فاضي.xlsx). املاه وبعدين استورده من هنا.";
+        toast("جاري تنزيل الملف الفاضي", true);
       }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
     };
     $("xlsFile").onchange = function(e){
