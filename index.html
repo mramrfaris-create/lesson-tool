@@ -264,6 +264,23 @@
       </div>
       <p class="small">اطبع الكروت، قصّها، وادّي كل طالب كرته. الكارت بيشتغل مع الكاميرا بدون إنترنت.</p>
     </div>
+    <div class="card noprint">
+      <h2>بيانات الكارت</h2>
+      <p class="small">بتتكتب مرة واحدة وبتتحفظ على موبايلك بس، ومش بتتنشر مع البرنامج.</p>
+      <label for="cfgName">الاسم على الكارت</label><input id="cfgName" type="text">
+      <label for="cfgTag">الوصف (التخصص والمراحل)</label><input id="cfgTag" type="text">
+      <div class="row">
+        <div><label for="cfgPh1">رقم ١</label><input id="cfgPh1" type="tel" inputmode="tel"></div>
+        <div><label for="cfgPh2">رقم ٢</label><input id="cfgPh2" type="tel" inputmode="tel"></div>
+      </div>
+      <label>الصورة (اختياري)</label>
+      <div class="row">
+        <div><input id="cfgPhoto" type="file" accept="image/*"></div>
+        <div><button class="btn" id="cfgPhotoDel" type="button">مسح الصورة</button></div>
+      </div>
+      <p class="small" id="cfgPhotoNote"></p>
+      <button class="btn" id="cfgSave" type="button">حفظ بيانات الكارت</button>
+    </div>
     <div class="card">
       <div class="qrcards" id="qrCards"></div>
     </div>
@@ -642,18 +659,26 @@
     });
   }
 
-/* student QR card, 90x55 mm, own vector design (navy panel + yellow waves) */
-var AMR_CARD_PHONES=["01023582115","01145484042"];
-function amrCardSvg(s, phone){
+/* student QR card, 90x55 mm, own vector design (navy panel + yellow waves).
+   Teacher details come from AMR_CARD_CFG (entered in the app, stored on the phone only). */
+var AMR_CARD_CFG={name:"اسم الأستاذ",tag:"التخصص والمرحلة",phones:[],photo:""};
+function amrCardSvg(s, showPh){
   var NAVY="#13294B", YEL="#F6B800", ORG="#D98E04", F="Cairo,Tahoma,'Noto Naskh Arabic','Noto Sans Arabic',Arial,sans-serif";
+  var C=AMR_CARD_CFG;
   function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
   var q=qrcode(0,"M"); q.addData("AMR-"+s.code); q.make();
   var n=q.getModuleCount(), qs=200, cell=qs/(n+4), qx=628, qy=292, r="";
   for(var i=0;i<n;i++)for(var j=0;j<n;j++) if(q.isDark(i,j))
     r+='<rect x="'+(qx+(j+2)*cell).toFixed(2)+'" y="'+(qy+(i+2)*cell).toFixed(2)+'" width="'+(cell+0.3).toFixed(2)+'" height="'+(cell+0.3).toFixed(2)+'"/>';
   var name=esc(s.name||""), L=name.length, fs=L<=10?50:L<=14?42:L<=18?34:28;
-  var phs=phone?[phone]:AMR_CARD_PHONES, ph="";
-  phs.forEach(function(p,k){var y=(phs.length>1?392:425)+k*66;ph+='<circle cx="82" cy="'+y+'" r="26" fill="'+YEL+'"/><path transform="translate(0,'+(y-425)+')" d="M72 413c-2 0-4 2-3 6 3 12 12 21 24 24 4 1 6-1 6-3v-6l-8-3-4 4c-5-2-9-6-11-11l4-4-3-8z" fill="'+NAVY+'"/><text x="125" y="'+(y+13)+'" font-size="38" font-weight="800" fill="#fff" text-anchor="start" direction="ltr">'+esc(p)+'</text>';});
+  var tn=String(C.name||""), tfs=tn.length<=16?48:tn.length<=22?40:32;
+  var w=String(C.tag||"").split(/\s+/).filter(Boolean), l1=w.join(" "), l2="";
+  if(w.length>1){var best=1e9;for(var k=1;k<w.length;k++){var a=w.slice(0,k).join(" "),b=w.slice(k).join(" "),m=Math.max(a.length,b.length);if(m<best){best=m;l1=a;l2=b}}}
+  var phs=(C.phones||[]).filter(function(x){return x&&String(x).trim()}), ph="";
+  phs.forEach(function(p,k){var y=(phs.length>1?392:410)+k*66;ph+='<circle cx="82" cy="'+y+'" r="26" fill="'+YEL+'"/><path transform="translate(0,'+(y-425)+')" d="M72 413c-2 0-4 2-3 6 3 12 12 21 24 24 4 1 6-1 6-3v-6l-8-3-4 4c-5-2-9-6-11-11l4-4-3-8z" fill="'+NAVY+'"/><text x="125" y="'+(y+13)+'" font-size="38" font-weight="800" fill="#fff" text-anchor="start" direction="ltr">'+esc(p)+'</text>';});
+  var pic="";
+  if(C.photo) pic='<clipPath id="pc"><circle cx="225" cy="82" r="56"/></clipPath><image href="'+C.photo+'" x="169" y="26" width="112" height="112" preserveAspectRatio="xMidYMid slice" clip-path="url(#pc)"/><circle cx="225" cy="82" r="56" fill="none" stroke="'+YEL+'" stroke-width="6"/>';
+  else if(showPh) pic='<circle cx="225" cy="82" r="56" fill="none" stroke="'+YEL+'" stroke-width="5" stroke-dasharray="12 9"/><circle cx="225" cy="68" r="17" fill="#fff" opacity="0.35"/><path d="M190 118c6-22 54-22 70 0v6h-70z" fill="#fff" opacity="0.35"/>';
   function edge(d){return 'M0 0H'+(560+d)+'C'+(450+d)+' 90 '+(430+d)+' 175 '+(505+d)+' 262C'+(585+d)+' 350 '+(490+d)+' 450 '+(385+d)+' 550H0Z'}
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 550" width="900" height="550">'+
   '<rect width="900" height="550" fill="#fff"/>'+
@@ -662,12 +687,13 @@ function amrCardSvg(s, phone){
   '<path d="'+edge(34)+'" fill="#fff"/>'+
   '<path d="'+edge(0)+'" fill="'+NAVY+'"/>'+
   '<path d="M590 0C700 10 790 0 900 0V70C800 40 700 70 610 40Z" fill="'+YEL+'" opacity="0.9"/>'+
-  '<g font-family="'+F+'" text-anchor="middle">'+
-  '<text x="225" y="170" font-size="48" font-weight="800" fill="#fff">أستاذ عمرو فارس</text>'+
-  '<rect x="105" y="190" width="240" height="7" rx="3.5" fill="'+YEL+'"/>'+
-  '<text x="225" y="250" font-size="26" font-weight="600" fill="#fff">مدرس رياضيات للمرحلتين</text>'+
-  '<text x="225" y="288" font-size="26" font-weight="600" fill="#fff">الإعدادية والثانوية</text>'+
-  ph+'<text x="728" y="130" font-size="'+fs+'" font-weight="800" fill="'+NAVY+'">'+name+'</text>'+
+  pic+'<g font-family="'+F+'" text-anchor="middle">'+
+  '<text x="225" y="192" font-size="'+tfs+'" font-weight="800" fill="#fff">'+esc(tn)+'</text>'+
+  '<rect x="105" y="210" width="240" height="7" rx="3.5" fill="'+YEL+'"/>'+
+  '<text x="225" y="262" font-size="26" font-weight="600" fill="#fff">'+esc(l1)+'</text>'+
+  '<text x="225" y="298" font-size="26" font-weight="600" fill="#fff">'+esc(l2)+'</text>'+
+  ph+
+  '<text x="728" y="130" font-size="'+fs+'" font-weight="800" fill="'+NAVY+'">'+name+'</text>'+
   '<rect x="618" y="150" width="220" height="6" rx="3" fill="'+YEL+'"/>'+
   '<text x="728" y="200" font-size="28" font-weight="700" fill="#2F5597">'+esc(s.group||"")+'</text>'+
   '<text x="728" y="526" font-size="24" font-weight="700" fill="'+NAVY+'">كود '+esc(s.code)+'</text>'+
@@ -682,6 +708,39 @@ function amrCardSvg(s, phone){
     q.addData(text);
     q.make();
     return q.createSvgTag({cellSize: 4, margin: 2, scalable: true});
+  }
+  var CARD_KEY = "amr_card_cfg";
+  function loadCardCfg(){
+    try{ var o = JSON.parse(localStorage.getItem(CARD_KEY) || "null");
+      if(o){ AMR_CARD_CFG = {name:o.name||AMR_CARD_CFG.name, tag:o.tag||AMR_CARD_CFG.tag, phones:o.phones||[], photo:o.photo||""}; } }catch(e){}
+    var C = AMR_CARD_CFG;
+    $("cfgName").value = C.name; $("cfgTag").value = C.tag;
+    $("cfgPh1").value = C.phones[0]||""; $("cfgPh2").value = C.phones[1]||"";
+    $("cfgPhotoNote").textContent = C.photo ? "الصورة محفوظة على الموبايل" : "من غير صورة";
+  }
+  function saveCardCfg(){
+    AMR_CARD_CFG.name = $("cfgName").value.trim() || "اسم الأستاذ";
+    AMR_CARD_CFG.tag = $("cfgTag").value.trim() || "التخصص والمرحلة";
+    AMR_CARD_CFG.phones = [$("cfgPh1").value.trim(), $("cfgPh2").value.trim()].filter(Boolean);
+    try{ localStorage.setItem(CARD_KEY, JSON.stringify(AMR_CARD_CFG)); }catch(e){ alert("مش قادر أحفظ الإعدادات"); }
+    $("cfgPhotoNote").textContent = AMR_CARD_CFG.photo ? "الصورة محفوظة على الموبايل" : "من غير صورة";
+    renderQr();
+  }
+  function pickPhoto(f){
+    if(!f) return;
+    var fr = new FileReader();
+    fr.onload = function(){
+      var im = new Image();
+      im.onload = function(){
+        var S = 320, c = document.createElement("canvas"); c.width = S; c.height = S;
+        var m = Math.min(im.width, im.height), g = c.getContext("2d");
+        g.drawImage(im, (im.width-m)/2, (im.height-m)/2, m, m, 0, 0, S, S);
+        AMR_CARD_CFG.photo = c.toDataURL("image/jpeg", 0.85); saveCardCfg();
+      };
+      im.onerror = function(){ alert("الصورة مش اتفتحت"); };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(f);
   }
   function renderQr(){
     var g = $("qrGroup").value;
@@ -1449,6 +1508,12 @@ function amrCardSvg(s, phone){
 
   wireV2();
   wireV3();
+    loadCardCfg();
+    $("cfgSave").addEventListener("click", saveCardCfg);
+    $("cfgPhoto").addEventListener("change", function(){ pickPhoto(this.files[0]); this.value=""; });
+    $("cfgPhotoDel").addEventListener("click", function(){ AMR_CARD_CFG.photo=""; saveCardCfg(); });
+    renderQr();
+    
   renderAll();
   if("serviceWorker" in navigator && location.protocol.indexOf("http")===0){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
 })();
