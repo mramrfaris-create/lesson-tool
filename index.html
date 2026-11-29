@@ -61,6 +61,11 @@
   #camFrame{position:absolute;inset:12%;border:3px solid rgba(201,162,39,.9);border-radius:18px;pointer-events:none}
   #camHint{position:absolute;bottom:8px;right:0;left:0;text-align:center;color:#fff;font-size:12px;
     text-shadow:0 1px 3px #000}
+  #pcWrap{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;display:none;margin-top:8px}
+  #pcCam{width:100%;height:100%;object-fit:cover;display:block}
+  #pcBox{margin-top:8px;border-radius:12px;padding:10px;background:#EEF3FB;display:none}
+  #pcBox.warn{background:#FDF0C9}
+  #pcBox b{color:var(--navy)}
   #toast{position:fixed;top:64px;right:12px;left:12px;z-index:50;display:none;padding:12px 14px;border-radius:12px;
     font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.18);text-align:center}
   #toast.ok{background:var(--greenbg);color:var(--green);display:block}
@@ -210,6 +215,20 @@
         <div><b id="fDue">0</b><span>المتأخرات</span></div>
       </div>
       <p class="small">المطلوب = المصاريف الشهرية × عدد الشهور من تاريخ البداية. سجّل كل دفعة تحت.</p>
+    </div>
+    <div class="card">
+      <h2>تحصيل بالمسح (QR)</h2>
+      <p class="small">اختار الشهر والمبلغ، وبعدين امسح كارت كل طالب ورا بعض. لو المبلغ فاضي بيتاخد المصاريف الشهرية للطالب.</p>
+      <div class="row">
+        <div><label for="pcMonth">عن شهر</label><input id="pcMonth" type="month"></div>
+        <div><label for="pcAmount">المبلغ (اختياري)</label><input id="pcAmount" inputmode="numeric" placeholder="مصاريف الطالب"></div>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="pcAuto" style="width:auto"> تأكيد تلقائي (من غير ضغط)</label>
+      <button class="btn gold" id="pcStart">📷 ابدأ تحصيل بالمسح</button>
+      <div id="pcWrap"><video id="pcCam" playsinline muted></video><div id="camFrame"></div></div>
+      <div id="pcBox"></div>
+      <h2 style="margin-top:12px;font-size:14px">اتسجل في الجلسة دي</h2>
+      <ul class="list" id="pcList"></ul>
     </div>
     <div class="card">
       <h2>تسجيل دفعة</h2>
@@ -775,6 +794,7 @@ function amrCardSvg(s, showPh){
   var stream = null, scanTimer = null, canvas = null, ctx = null, lastText = "", lastAt = 0;
   function startCamera(){
     if(stream){ return; }
+    if(typeof pcStop==="function") pcStop();
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       $("camNote").style.display = "block";
       toast("المتصفح ده مش بيدعم الكاميرا. افتح الملف في Chrome.", false);
@@ -1386,6 +1406,98 @@ function amrCardSvg(s, showPh){
     };
   }
 
+
+  /* ---------------- v7: payment scan mode ---------------- */
+  var pcStream=null, pcTimer=null, pcCanvas=null, pcCtx=null, pcLast="", pcLastAt=0, pcPending=null, pcDone=[];
+  function pcMonth(){ return $("pcMonth").value || monthNow(); }
+  function pcRenderList(){
+    var ul=$("pcList"); ul.innerHTML="";
+    if(!pcDone.length){ var li=document.createElement("li"); li.innerHTML="<span>لسه مفيش</span>"; ul.appendChild(li); return; }
+    pcDone.slice().reverse().slice(0,8).forEach(function(d){
+      var li=document.createElement("li"), s=byCode(d.p.code);
+      var left=document.createElement("div"); left.innerHTML="<b></b><span></span>";
+      left.querySelector("b").textContent=(s?s.name:"كود "+d.p.code);
+      left.querySelector("span").textContent=money(d.p.amount)+" جنيه • "+monthName(d.p.month||"");
+      var btn=document.createElement("button"); btn.className="btn ghost"; btn.textContent=d.undone?"اتلغت":"تراجع"; btn.disabled=!!d.undone;
+      btn.onclick=function(){ pcUndo(d); };
+      li.appendChild(left); li.appendChild(btn); ul.appendChild(li);
+    });
+  }
+  function pcUndo(d){
+    var i=state.payments.indexOf(d.p);
+    if(i<0){ toast("الدفعة مش موجودة", false); return; }
+    state.payments.splice(i,1); d.undone=true; save(); pcRenderList();
+    toast("اتلغت دفعة " + money(d.p.amount), true);
+  }
+  function pcCommit(code, amount){
+    var s=byCode(code); if(!s) return;
+    var p={date:todayISO(), month:pcMonth(), code:code, amount:amount, note:"مسح QR"};
+    state.payments.push(p); pcDone.push({p:p, undone:false}); pcPending=null;
+    $("pcBox").style.display="none"; save(); pcRenderList(); beep(true);
+    toast("تم: " + s.name + " • " + money(amount) + " جنيه", true);
+  }
+  function pcHandle(code){
+    var s=byCode(code);
+    if(!s){ beep(false); toast("كارت مش معروف: " + code, false); return; }
+    var typed=Number(toEn($("pcAmount").value)), amount = typed>0 ? typed : (Number(s.fee)||0);
+    var m=pcMonth(), already=paidInMonth(code, m), box=$("pcBox");
+    var dup = already>0;
+    if(dup) beep(false);
+    if($("pcAuto").checked && !dup && amount>0){ pcCommit(code, amount); return; }
+    pcPending={code:code};
+    box.className = dup ? "warn" : ""; box.style.display="block"; box.innerHTML="";
+    var t=document.createElement("div"); t.innerHTML="<b></b> <span class='small'></span>";
+    t.querySelector("b").textContent=s.name; t.querySelector("span").textContent=(s.group||"")+" • كود "+s.code;
+    box.appendChild(t);
+    if(dup){ var w=document.createElement("div"); w.style.cssText="color:#8A6100;font-weight:700;margin:6px 0"; w.textContent="تنبيه: اتسجل للطالب ده "+money(already)+" جنيه عن شهر "+monthName(m)+" قبل كده."; box.appendChild(w); }
+    var row=document.createElement("div"); row.className="row"; row.style.marginTop="6px";
+    var inp=document.createElement("input"); inp.id="pcAmt"; inp.inputMode="numeric"; inp.value=amount||""; inp.placeholder="المبلغ";
+    var ok=document.createElement("button"); ok.className="btn gold"; ok.id="pcOk"; ok.textContent=dup?"سجّل برضه ✔":"تأكيد ✔";
+    var no=document.createElement("button"); no.className="btn ghost"; no.id="pcNo"; no.textContent="إلغاء";
+    ok.onclick=function(){ var a=Number(toEn(inp.value)); if(!(a>0)){ toast("اكتب مبلغ صحيح", false); return; } pcCommit(code,a); };
+    no.onclick=function(){ pcPending=null; box.style.display="none"; };
+    var d1=document.createElement("div"); d1.appendChild(inp); row.appendChild(d1);
+    var d2=document.createElement("div"); d2.appendChild(ok); row.appendChild(d2); box.appendChild(row);
+    box.appendChild(no);
+  }
+  function pcScanFrame(){
+    var v=$("pcCam"); if(!v||!v.videoWidth) return;
+    var w=480, h=Math.round(v.videoHeight*(480/v.videoWidth));
+    pcCanvas.width=w; pcCanvas.height=h; pcCtx.drawImage(v,0,0,w,h);
+    var img; try{ img=pcCtx.getImageData(0,0,w,h); }catch(e){ return; }
+    var res=jsQR(img.data,w,h,{inversionAttempts:"dontInvert"});
+    if(!res||!res.data) return;
+    var txt=String(res.data).trim(), now=Date.now();
+    if(txt===pcLast && now-pcLastAt<3000){ pcLastAt=now; return; }
+    pcLast=txt; pcLastAt=now;
+    var m=/^AMR-(\d+)$/.exec(txt);
+    if(!m){ beep(false); toast("الكود مش بتاع النظام", false); return; }
+    pcHandle(parseInt(m[1],10));
+  }
+  function pcStop(){
+    if(pcTimer){ clearInterval(pcTimer); pcTimer=null; }
+    if(pcStream){ pcStream.getTracks().forEach(function(t){ t.stop(); }); pcStream=null; }
+    $("pcWrap").style.display="none"; $("pcStart").textContent="📷 ابدأ تحصيل بالمسح";
+  }
+  function pcStart(){
+    if(pcStream) return;
+    stopCamera();
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ toast("المتصفح ده مش بيدعم الكاميرا. افتح الرابط في Chrome.", false); return; }
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:960}},audio:false}).then(function(st){
+      pcStream=st; var v=$("pcCam"); v.srcObject=st; v.setAttribute("playsinline",""); return v.play();
+    }).then(function(){
+      $("pcWrap").style.display="block"; $("pcStart").textContent="⏹️ وقف المسح";
+      if(!pcCanvas){ pcCanvas=document.createElement("canvas"); pcCtx=pcCanvas.getContext("2d",{willReadFrequently:true}); }
+      pcTimer=setInterval(pcScanFrame,180);
+    }).catch(function(err){ toast("مش قادر أفتح الكاميرا: " + (err&&err.message?err.message:err), false); });
+  }
+  function wireV7(){
+    $("pcMonth").value = monthNow();
+    $("pcStart").onclick=function(){ pcStream ? pcStop() : pcStart(); };
+    pcRenderList();
+    window.__pcHandle = pcHandle;
+  }
+
   /* ---------------- wiring ---------------- */
   function renderAll(){
     var g = $("sessGroup").value;
@@ -1416,6 +1528,7 @@ function amrCardSvg(s, showPh){
       b.classList.add("on");
       $("tab-" + b.dataset.tab).classList.add("on");
       if(b.dataset.tab !== "att") stopCamera();
+      if(b.dataset.tab !== "fee") pcStop();
       window.scrollTo(0,0);
     };
   });
@@ -1538,6 +1651,7 @@ function amrCardSvg(s, showPh){
 
   wireV2();
   wireV3();
+  wireV7();
     loadCardCfg();
     $("cfgSave").addEventListener("click", saveCardCfg);
     $("cfgPhoto").addEventListener("change", function(){ pickPhoto(this.files[0]); this.value=""; });
