@@ -399,6 +399,21 @@
   <!-- ============ البيانات ============ -->
   <section class="tab" id="tab-data">
     <div class="card">
+      <h2>☁️ المزامنة (حساب جوجل)</h2>
+      <p class="small">بتربط الموبايل والكمبيوتر على نفس البيانات لما يكون في نت. الشغل بيفضل يشتغل أوفلاين وبيتبعت لوحده لما النت يرجع. مفيش حاجة بتترفع غير لما تدوس بنفسك.</p>
+      <p class="small" id="syncStatus"></p>
+      <button class="btn gold" id="btnSignIn">دخول بحساب جوجل</button>
+      <div id="syncAct" style="display:none">
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="syncAuto" style="width:auto"> مزامنة تلقائية</label>
+        <div class="row">
+          <button class="btn ghost" id="btnUp">⬆️ رفع اللي عندي</button>
+          <button class="btn ghost" id="btnDown">⬇️ تنزيل من السحابة</button>
+        </div>
+        <button class="btn ghost" id="btnSignOut" style="margin-top:8px">تسجيل خروج</button>
+      </div>
+      <p class="small" id="bkpNote" style="margin-top:10px"></p>
+    </div>
+    <div class="card">
       <h2>ملف Excel</h2>
       <p class="small">بينزل على موبايلك في تنزيلات Chrome (مش بيتبعت على واتساب). الملف فيه 4 شيتات: الطلاب والحضور والمدفوعات والامتحانات.</p>
       <button class="btn gold" id="btnXlsx">⬇️ تنزيل Excel (الكل)</button>
@@ -485,6 +500,7 @@
   function save(){
     try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ toast("مش قادر أحفظ على الجهاز: " + e.message, false); }
     renderAll();
+    if(typeof syncTouch === "function" && typeof sync !== "undefined") syncTouch();
   }
   function nextCode(){
     var m = 0;
@@ -1603,6 +1619,7 @@ function amrCardSvg(s, showPh){
   $("btnPrint").onclick = function(){ window.print(); };
   $("btnExport").onclick = function(){
     download("lesson-backup-" + todayISO() + ".json", JSON.stringify(state, null, 2), "application/json");
+    wr("amr_last_backup", Date.now()); syncRender();
   };
   $("btnCsvAtt").onclick = function(){
     var rows = [["التاريخ","المجموعة","الكود","الاسم","الحالة"]];
@@ -1631,6 +1648,7 @@ function amrCardSvg(s, showPh){
         var s = JSON.parse(r.result);
         if(!s.students) throw new Error("ملف غير صالح");
         state = norm({students:s.students, sessions:s.sessions||[], payments:s.payments||[], exams:s.exams||[], gmeta:s.gmeta||{}, tpl:s.tpl||{}, sent:s.sent||{}});
+        syncDetach();
         save();
         toast("تم استرجاع النسخة", true);
       }catch(err){ toast("الملف مش صالح: " + err.message, false); }
@@ -1638,11 +1656,309 @@ function amrCardSvg(s, showPh){
     r.readAsText(f);
   };
   $("btnWipe").onclick = function(){
-    if(!confirm("هتمسح كل الطلاب والحصص والدفعات من الموبايل. متأكد؟")) return;
+    if(!confirm("هتمسح كل الطلاب والحصص والدفعات من الموبايل." + (sync.cfg.auto ? " المزامنة شغالة فالبيانات هترجع من السحابة." : "") + " متأكد؟")) return;
     state = norm({students:[], sessions:[], payments:[]});
+    syncReset();
     save();
     toast("تم المسح", true);
   };
+
+  /* ---------------- cloud sync (Firebase) ---------------- */
+  var FB_CFG = {apiKey:"AIzaSyAvukHNTUOnO0cp6VhXq0jeC_pHs3fSJ-U", authDomain:"amr-lesson-tool.firebaseapp.com", projectId:"amr-lesson-tool", storageBucket:"amr-lesson-tool.firebasestorage.app", messagingSenderId:"292082503091", appId:"1:292082503091:web:51ad4e20a85396d3724fc6"};
+  var FB_VER = "13.4.0";
+  var COLL = "records";
+  function rd(k,d){ try{ var v = JSON.parse(localStorage.getItem(k)); return v || d; }catch(e){ return d; } }
+  function wr(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+  var sync = {
+    be:null, user:null, unsub:null, timer:null, ready:false, busy:false, offline:false,
+    cfg: rd("amr_sync_cfg", {auto:false, last:0, wasIn:false}),
+    base: rd("amr_sync_base", {}), u: rd("amr_sync_u", {}), hold: {},
+    err:"", denied:false, pending:0, loading:false
+  };
+  function syncSaveMeta(){ wr("amr_sync_cfg", sync.cfg); wr("amr_sync_base", sync.base); wr("amr_sync_u", sync.u); }
+  function h2(s){
+    var a = 5381, b = 52711;
+    for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); a = ((a<<5)+a+c)|0; b = (Math.imul(b,33) ^ c)|0; }
+    return (a>>>0).toString(36) + "." + (b>>>0).toString(36) + "." + s.length.toString(36);
+  }
+  function ensurePids(){
+    var seen = {};
+    state.payments.forEach(function(p){
+      if(p.pid) return;
+      var c = h2([p.date,p.month,p.code,p.amount,p.note||""].join("|"));
+      seen[c] = (seen[c]||0) + 1;
+      p.pid = "p" + c + "-" + seen[c];
+    });
+  }
+  function toRecords(st){
+    var r = {};
+    function put(t,k,obj){ r[t+":"+encodeURIComponent(String(k))] = {t:t, k:String(k), v:JSON.stringify(obj)}; }
+    st.students.forEach(function(x){ put("student", x.code, x); });
+    st.sessions.forEach(function(x){ put("session", x.key, x); });
+    st.payments.forEach(function(x){ put("payment", x.pid, x); });
+    st.exams.forEach(function(x){ put("exam", x.id, x); });
+    put("meta", "main", {gmeta:st.gmeta, tpl:st.tpl, sent:st.sent});
+    return r;
+  }
+  function recOf(id){ var p = id.indexOf(":"); return {t:id.slice(0,p), k:decodeURIComponent(id.slice(p+1))}; }
+  function applyRec(d){
+    var t = d.t, k = String(d.k);
+    function put(arr, f, obj){
+      var i = -1;
+      for(var j=0;j<arr.length;j++) if(String(f(arr[j])) === k){ i = j; break; }
+      if(d.d){ if(i >= 0) arr.splice(i,1); }
+      else if(i >= 0) arr[i] = obj; else arr.push(obj);
+    }
+    if(t === "meta"){
+      if(d.d) return;
+      var m = JSON.parse(d.v);
+      state.gmeta = m.gmeta || {}; state.tpl = m.tpl || {}; state.sent = m.sent || {};
+      return;
+    }
+    var obj = d.d ? null : JSON.parse(d.v);
+    if(t === "student") put(state.students, function(x){ return x.code; }, obj);
+    else if(t === "session") put(state.sessions, function(x){ return x.key; }, obj);
+    else if(t === "payment") put(state.payments, function(x){ return x.pid; }, obj);
+    else if(t === "exam") put(state.exams, function(x){ return x.id; }, obj);
+  }
+  function persistLocal(){
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+    renderAll();
+  }
+  /* remote -> local. force=true ignores timestamps (manual download). */
+  function onRemote(changes, force){
+    ensurePids();
+    var local = toRecords(state), changed = 0, conflicts = 0;
+    changes.forEach(function(c){
+      if(c.pending) return;
+      var id = c.id, d = c.data || {};
+      if(c.type === "removed") return;
+      var known = sync.u[id] || 0, ru = d.u || 0;
+      var lrec = local[id], lh = lrec ? h2(lrec.v) : null;
+      var rh = d.d ? null : h2(d.v || "");
+      if(!force && ru <= known) return;
+      if(lh === rh){ sync.base[id] = rh; sync.u[id] = ru; return; }
+      if(d.d && !lrec){ delete sync.base[id]; sync.u[id] = ru; return; }
+      /* first contact (never synced this id) and both sides differ: keep local, ask user */
+      if(!force && !(id in sync.base) && lrec && !d.d && id.indexOf("meta:") !== 0){
+        sync.hold[id] = true; conflicts++; return;
+      }
+      try{ applyRec(d); }catch(e){ return; }
+      if(d.d) delete sync.base[id]; else sync.base[id] = rh;
+      sync.u[id] = ru; delete sync.hold[id]; changed++;
+    });
+    if(changed){ persistLocal(); }
+    sync.cfg.last = Date.now();
+    syncSaveMeta();
+    if(conflicts) toast("في " + conflicts + " سجل متعارض بين الموبايل والسحابة. اتحفظ اللي على الجهاز. استخدم ⬇️ أو ⬆️ للحسم.", false);
+    syncRender();
+  }
+  /* local -> remote. all=true uploads everything (manual upload). */
+  function computePush(all, delMissing){
+    ensurePids();
+    var rec = toRecords(state), out = [], now = Date.now();
+    Object.keys(rec).forEach(function(id){
+      var r = rec[id], hh = h2(r.v);
+      if(!all && (sync.base[id] === hh || sync.hold[id])) return;
+      out.push({id:id, data:{t:r.t, k:r.k, v:r.v, u:now, d:false}});
+      sync.base[id] = hh; sync.u[id] = now; delete sync.hold[id];
+    });
+    if(delMissing){
+      Object.keys(sync.base).forEach(function(id){
+        if(rec[id]) return;
+        var p = recOf(id);
+        out.push({id:id, data:{t:p.t, k:p.k, v:"", u:now, d:true}});
+        delete sync.base[id]; sync.u[id] = now;
+      });
+    }
+    return out;
+  }
+  function pushNow(all, delMissing){
+    if(!sync.be || !sync.user) return Promise.resolve(0);
+    var list = computePush(all, delMissing);
+    syncSaveMeta();
+    if(!list.length) return Promise.resolve(0);
+    sync.pending++; syncRender();
+    return sync.be.write(list).then(function(){
+      sync.pending--; sync.cfg.last = Date.now(); syncSaveMeta(); syncRender(); return list.length;
+    }, function(e){
+      sync.pending--;
+      list.forEach(function(x){ delete sync.base[x.id]; });
+      syncSaveMeta();
+      syncFail(e); throw e;
+    });
+  }
+  function syncTouch(){
+    if(!sync.cfg.auto || !sync.user || !sync.be || sync.denied) { syncRender(); return; }
+    clearTimeout(sync.timer);
+    sync.timer = setTimeout(function(){ pushNow(false, true).catch(function(){}); }, 700);
+    syncRender();
+  }
+  function syncDetach(){            /* after a restore from JSON: don't delete cloud records that the file lacks */
+    var rec = toRecords(state);
+    Object.keys(sync.base).forEach(function(id){ if(!rec[id]) delete sync.base[id]; });
+    syncSaveMeta();
+  }
+  function syncReset(){ sync.base = {}; sync.u = {}; sync.hold = {}; syncSaveMeta(); }
+  function syncFail(e){
+    var c = (e && e.code) || "";
+    if(/permission-denied/.test(c) || /permission|denied/i.test(String(e && e.message))){
+      sync.denied = true; sync.err = "denied";
+      if(sync.unsub){ try{ sync.unsub(); }catch(x){} sync.unsub = null; }
+    } else sync.err = (e && (e.code || e.message)) || "error";
+    syncRender();
+  }
+  function startLive(){
+    if(!sync.be || !sync.user || sync.unsub || sync.denied) return;
+    sync.unsub = sync.be.subscribe(function(changes, fromCache){
+      onRemote(changes, false);
+      if(!sync.ready){ sync.ready = true; pushNow(false, true).catch(function(){}); }
+      sync.offline = !!fromCache && !sync.ready;
+    }, function(e){ sync.unsub = null; syncFail(e); });
+  }
+  function stopLive(){
+    if(sync.unsub){ try{ sync.unsub(); }catch(e){} sync.unsub = null; }
+    sync.ready = false;
+  }
+  function getBackend(){
+    if(sync.be) return Promise.resolve(sync.be);
+    if(sync.loading) return sync.loading;
+    var be = window.__SYNC_BACKEND ? window.__SYNC_BACKEND() : realBackend();
+    sync.loading = be.init().then(function(){
+      sync.be = be;
+      be.onUser(function(u){
+        sync.user = u; sync.denied = false; sync.err = "";
+        if(u && !u.verified){ sync.err = "unverified"; }
+        sync.cfg.wasIn = !!u; syncSaveMeta();
+        if(u && sync.cfg.auto) startLive(); else stopLive();
+        syncRender();
+      });
+      return be;
+    }, function(e){ sync.loading = false; sync.err = "load"; syncRender(); throw e; });
+    return sync.loading;
+  }
+  function realBackend(){
+    var B = "https://www.gstatic.com/firebasejs/" + FB_VER + "/", m = {};
+    return {
+      init: function(){
+        return Promise.all([import(B+"firebase-app.js"), import(B+"firebase-auth.js"), import(B+"firebase-firestore.js")]).then(function(a){
+          m.app = a[0]; m.au = a[1]; m.fs = a[2];
+          var app = m.app.initializeApp(FB_CFG);
+          m.auth = m.au.getAuth(app);
+          try{ m.db = m.fs.initializeFirestore(app, {localCache: m.fs.persistentLocalCache()}); }
+          catch(e){ m.db = m.fs.getFirestore(app); }
+        });
+      },
+      onUser: function(cb){ return m.au.onAuthStateChanged(m.auth, function(u){ cb(u ? {email:u.email, verified:u.emailVerified} : null); }); },
+      signIn: function(){ return m.au.signInWithPopup(m.auth, new m.au.GoogleAuthProvider()); },
+      signOut: function(){ return m.au.signOut(m.auth); },
+      write: function(list){
+        var ps = [];
+        for(var i=0;i<list.length;i+=400){
+          var b = m.fs.writeBatch(m.db);
+          list.slice(i,i+400).forEach(function(x){ b.set(m.fs.doc(m.db, COLL, x.id), x.data); });
+          ps.push(b.commit());
+        }
+        return Promise.all(ps);
+      },
+      subscribe: function(ok, err){
+        return m.fs.onSnapshot(m.fs.collection(m.db, COLL), function(s){
+          ok(s.docChanges().map(function(c){ return {id:c.doc.id, type:c.type, data:c.doc.data(), pending:c.doc.metadata.hasPendingWrites}; }), s.metadata.fromCache);
+        }, err);
+      },
+      getAll: function(){
+        return m.fs.getDocsFromServer(m.fs.collection(m.db, COLL)).then(function(s){
+          return s.docs.map(function(d){ return {id:d.id, data:d.data()}; });
+        });
+      }
+    };
+  }
+  function agoText(ts){
+    if(!ts) return "لسه";
+    var s = Math.round((Date.now()-ts)/1000);
+    if(s < 60) return "من لحظات";
+    if(s < 3600) return "من " + Math.round(s/60) + " دقيقة";
+    if(s < 86400) return "من " + Math.round(s/3600) + " ساعة";
+    return "من " + Math.round(s/86400) + " يوم";
+  }
+  function syncRender(){
+    if(!$("syncStatus")) return;
+    var st, cls = "small";
+    if(!sync.user){
+      st = sync.err === "load" ? "⚠️ مش قادر أحمّل خدمة جوجل. تأكد إن النت شغال وجرّب تاني." : "مش مسجّل دخول. البيانات على الجهاز بس.";
+    } else if(sync.denied){
+      st = "⛔ الحساب ده (" + sync.user.email + ") مش مسموح له يوصل للبيانات. اطلع وادخل بالحساب الصح.";
+    } else if(sync.err === "unverified"){
+      st = "⛔ الإيميل مش متأكد منه.";
+    } else if(sync.err && sync.err !== "denied"){
+      st = "⚠️ في مشكلة في المزامنة (" + sync.err + "). هتتعاد تلقائي لما النت يرجع.";
+    } else if(!sync.cfg.auto){
+      st = "✅ مسجّل دخول: " + sync.user.email + ". المزامنة التلقائية مقفولة.";
+    } else if(sync.pending > 0){
+      st = "⏳ بيرفع التغييرات... (" + sync.user.email + ")";
+    } else {
+      st = "🟢 المزامنة شغالة: " + sync.user.email + " • آخر مزامنة " + agoText(sync.cfg.last);
+    }
+    var hn = Object.keys(sync.hold).length;
+    if(hn) st += " • ⚠️ " + hn + " سجل متعارض (اتحفظ اللي على الجهاز)";
+    $("syncStatus").textContent = st;
+    $("btnSignIn").style.display = sync.user ? "none" : "";
+    $("syncAct").style.display = sync.user ? "" : "none";
+    $("syncAuto").checked = !!sync.cfg.auto;
+    var lb = rd("amr_last_backup", 0), days = lb ? Math.floor((Date.now()-lb)/86400000) : null;
+    var bn = $("bkpNote");
+    bn.textContent = lb ? "آخر نسخة احتياطية JSON: من " + days + " يوم" + (days >= 7 ? " ⚠️ عدّى أسبوع، نزّل نسخة جديدة" : "") : "⚠️ لسه ما نزّلتش نسخة احتياطية JSON. نزّل واحدة.";
+  }
+  function syncConnect(){
+    syncRender();
+    return getBackend().then(function(be){
+      return be.signIn();
+    });
+  }
+  function syncWire(){
+    $("btnSignIn").onclick = function(){
+      syncConnect().catch(function(e){
+        var c = (e && e.code) || "";
+        if(/popup-closed|cancelled/.test(c)) toast("اتلغى تسجيل الدخول", false);
+        else if(/popup-blocked/.test(c)) toast("المتصفح قفل نافذة الدخول. اسمح بالنوافذ المنبثقة وجرّب تاني.", false);
+        else toast("مقدرتش أسجّل الدخول: " + (c || (e && e.message) || "نت؟"), false);
+      });
+    };
+    $("btnSignOut").onclick = function(){
+      stopLive();
+      if(sync.be) sync.be.signOut();
+      sync.cfg.auto = false; sync.user = null; syncSaveMeta(); syncRender();
+      toast("تم تسجيل الخروج. البيانات لسه على الجهاز.", true);
+    };
+    $("syncAuto").onchange = function(){
+      var on = this.checked, el = this;
+      if(on){
+        if(!sync.user){ el.checked = false; toast("سجّل دخول الأول", false); return; }
+        if(!confirm("المزامنة التلقائية هتشتغل: بيحمّل اللي على السحابة، وبعدين يرفع أي حاجة عندك مش موجودة هناك، وبعدها أي تعديل بيتبعت لوحده. تكمل؟")){ el.checked = false; return; }
+        sync.cfg.auto = true; syncSaveMeta(); startLive(); syncRender();
+      } else {
+        sync.cfg.auto = false; syncSaveMeta(); stopLive(); syncRender();
+      }
+    };
+    $("btnUp").onclick = function(){
+      if(!sync.user) return toast("سجّل دخول الأول", false);
+      if(!confirm("هترفع كل الموجود على الجهاز (" + state.students.length + " طالب) للسحابة، وده بيغيّر أي نسخة مختلفة هناك لنفس السجل. تكمل؟")) return;
+      sync.base = {}; sync.hold = {};
+      pushNow(true, false).then(function(n){ toast("اترفع " + n + " سجل", true); }, function(){ toast("الرفع فشل. اتأكد من النت والحساب.", false); });
+    };
+    $("btnDown").onclick = function(){
+      if(!sync.user) return toast("سجّل دخول الأول", false);
+      if(!confirm("هتنزّل اللي على السحابة وتحطه على الجهاز. أي سجل مختلف عندك هيتبدل بنسخة السحابة. تكمل؟")) return;
+      sync.be.getAll().then(function(all){
+        onRemote(all.map(function(x){ return {id:x.id, type:"added", data:x.data, pending:false}; }), true);
+        toast("اتنزّل " + all.length + " سجل", true);
+      }, function(e){ syncFail(e); toast("التنزيل فشل. اتأكد من النت والحساب.", false); });
+    };
+    window.addEventListener("online", function(){ sync.err = ""; syncTouch(); syncRender(); });
+    window.addEventListener("offline", syncRender);
+    syncRender();
+    if(sync.cfg.wasIn) getBackend().catch(function(){});
+  }
 
   // test hook: ?test=1 starts the camera on load (used for automated checks only)
   if(location.search.indexOf("test=1") >= 0){
@@ -1650,6 +1966,7 @@ function amrCardSvg(s, showPh){
   }
 
   wireV2();
+  syncWire();
   wireV3();
   wireV7();
     loadCardCfg();
