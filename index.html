@@ -76,8 +76,8 @@
   .pill.a{background:var(--redbg);color:var(--red)}
   .pill.n{background:#EDF0F5;color:var(--muted)}
   .pill.d{background:var(--amberbg);color:var(--amber)}
-  .qrcards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-  .qrcard{border:1px dashed #B9C3D2;border-radius:10px;padding:8px;text-align:center;background:#fff}
+  .qrcards{display:grid;grid-template-columns:1fr;gap:10px}
+  .qrcard{border:1px solid #B9C3D2;border-radius:6px;overflow:hidden;background:#fff}
   .qrcard svg{width:100%;height:auto;display:block}
   .qrcard .nm{font-size:12px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .qrcard .gp{font-size:10px;color:var(--muted)}
@@ -101,9 +101,9 @@
     header,nav,.noprint,#toast{display:none !important}
     main{max-width:none;padding:0}
     .card{border:0;box-shadow:none;padding:0;margin:0}
-    .qrcards{grid-template-columns:repeat(3,1fr);gap:6mm}
-    .qrcard{break-inside:avoid;border:1px solid #999;padding:3mm}
-    .qrcard svg{width:38mm;max-width:100%;margin:0 auto}
+    .qrcards{grid-template-columns:repeat(2,90mm);gap:0;justify-content:center}
+    .qrcard{break-inside:avoid;border:0;outline:0.2mm dashed #999;outline-offset:-0.1mm;border-radius:0;width:90mm;height:55mm}
+    .qrcard svg{width:90mm;height:55mm}
     .qrcard .nm{font-size:11pt}
     .qrcard .gp,.qrcard .cd{font-size:8pt}
     @page{size:A4;margin:8mm}
@@ -642,6 +642,40 @@
     });
   }
 
+/* student QR card, 90x55 mm, own vector design (navy panel + yellow waves) */
+var AMR_CARD_PHONES=["01023582115","01145484042"];
+function amrCardSvg(s, phone){
+  var NAVY="#13294B", YEL="#F6B800", ORG="#D98E04", F="Cairo,Tahoma,'Noto Naskh Arabic','Noto Sans Arabic',Arial,sans-serif";
+  function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+  var q=qrcode(0,"M"); q.addData("AMR-"+s.code); q.make();
+  var n=q.getModuleCount(), qs=200, cell=qs/(n+4), qx=628, qy=292, r="";
+  for(var i=0;i<n;i++)for(var j=0;j<n;j++) if(q.isDark(i,j))
+    r+='<rect x="'+(qx+(j+2)*cell).toFixed(2)+'" y="'+(qy+(i+2)*cell).toFixed(2)+'" width="'+(cell+0.3).toFixed(2)+'" height="'+(cell+0.3).toFixed(2)+'"/>';
+  var name=esc(s.name||""), L=name.length, fs=L<=10?50:L<=14?42:L<=18?34:28;
+  var phs=phone?[phone]:AMR_CARD_PHONES, ph="";
+  phs.forEach(function(p,k){var y=(phs.length>1?392:425)+k*66;ph+='<circle cx="82" cy="'+y+'" r="26" fill="'+YEL+'"/><path transform="translate(0,'+(y-425)+')" d="M72 413c-2 0-4 2-3 6 3 12 12 21 24 24 4 1 6-1 6-3v-6l-8-3-4 4c-5-2-9-6-11-11l4-4-3-8z" fill="'+NAVY+'"/><text x="125" y="'+(y+13)+'" font-size="38" font-weight="800" fill="#fff" text-anchor="start" direction="ltr">'+esc(p)+'</text>';});
+  function edge(d){return 'M0 0H'+(560+d)+'C'+(450+d)+' 90 '+(430+d)+' 175 '+(505+d)+' 262C'+(585+d)+' 350 '+(490+d)+' 450 '+(385+d)+' 550H0Z'}
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 550" width="900" height="550">'+
+  '<rect width="900" height="550" fill="#fff"/>'+
+  '<path d="'+edge(95)+'" fill="'+YEL+'"/>'+
+  '<path d="'+edge(62)+'" fill="'+ORG+'"/>'+
+  '<path d="'+edge(34)+'" fill="#fff"/>'+
+  '<path d="'+edge(0)+'" fill="'+NAVY+'"/>'+
+  '<path d="M590 0C700 10 790 0 900 0V70C800 40 700 70 610 40Z" fill="'+YEL+'" opacity="0.9"/>'+
+  '<g font-family="'+F+'" text-anchor="middle">'+
+  '<text x="225" y="170" font-size="48" font-weight="800" fill="#fff">أستاذ عمرو فارس</text>'+
+  '<rect x="105" y="190" width="240" height="7" rx="3.5" fill="'+YEL+'"/>'+
+  '<text x="225" y="250" font-size="26" font-weight="600" fill="#fff">مدرس رياضيات للمرحلتين</text>'+
+  '<text x="225" y="288" font-size="26" font-weight="600" fill="#fff">الإعدادية والثانوية</text>'+
+  ph+'<text x="728" y="130" font-size="'+fs+'" font-weight="800" fill="'+NAVY+'">'+name+'</text>'+
+  '<rect x="618" y="150" width="220" height="6" rx="3" fill="'+YEL+'"/>'+
+  '<text x="728" y="200" font-size="28" font-weight="700" fill="#2F5597">'+esc(s.group||"")+'</text>'+
+  '<text x="728" y="526" font-size="24" font-weight="700" fill="'+NAVY+'">كود '+esc(s.code)+'</text>'+
+  '</g>'+
+  '<rect x="'+(qx-4)+'" y="'+(qy-4)+'" width="'+(qs+8)+'" height="'+(qs+8)+'" rx="14" fill="#fff" stroke="'+NAVY+'" stroke-width="4"/>'+
+  '<g fill="'+NAVY+'">'+r+'</g></svg>';
+}
+
   /* ---------------- QR cards ---------------- */
   function qrSvg(text, size){
     var q = qrcode(0, "M");
@@ -657,11 +691,7 @@
     list.forEach(function(s){
       var d = document.createElement("div");
       d.className = "qrcard";
-      d.innerHTML = qrSvg("AMR-" + s.code) +
-        '<div class="nm"></div><div class="gp"></div><div class="cd"></div>';
-      d.querySelector(".nm").textContent = s.name;
-      d.querySelector(".gp").textContent = s.group || "";
-      d.querySelector(".cd").textContent = "كود " + s.code;
+      d.innerHTML = amrCardSvg(s);
       box.appendChild(d);
     });
   }
