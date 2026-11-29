@@ -351,11 +351,33 @@
       <div class="row">
         <div><label for="gDay">اليوم</label>
           <select id="gDay"><option>السبت</option><option>الأحد</option><option>الاثنين</option><option>الثلاثاء</option><option>الأربعاء</option><option>الخميس</option><option>الجمعة</option></select></div>
-        <div><label for="gTime">الساعة</label><input id="gTime" type="time"></div>
+        <div><label for="gTime">التحضير يبدأ</label><input id="gTime" type="time"></div>
+        <div><label for="gTo">التحضير ينتهي</label><input id="gTo" type="time"></div>
       </div>
+      <label>أيام تانية لنفس المجموعة (لو بتتقابل أكتر من يوم)</label>
+      <div id="gDays" class="small" style="display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 8px"></div>
+      <p class="small">بعد ميعاد "ينتهي" أي طالب ما اتمسحش كارته بيتسجل غايب لوحده (لو التحضير التلقائي شغال تحت).</p>
       <label for="gRoom">القاعة / المكان</label>
       <input id="gRoom" placeholder="اختياري">
       <button class="btn" id="btnGrp">حفظ الميعاد</button>
+    </div>
+    <div class="card">
+      <h2>التحضير التلقائي للغياب</h2>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="autoOn" style="width:auto"> بعد انتهاء ميعاد التحضير، اللي ما اتمسحش يتسجل غايب لوحده</label>
+      <p class="small" id="autoNote"></p>
+      <p class="small">لو محدش اتمسح خالص في حصة، التطبيق مش بيسجل الكل غايب (ممكن الحصة ما اتعملتش). هيسألك في التقرير تحت. التسجيل بيتم لما تفتح التطبيق أو وهو مفتوح، مش والموبايل مقفول.</p>
+    </div>
+    <div class="card">
+      <h2>تقرير الغياب</h2>
+      <label for="rpDate">التاريخ</label><input type="date" id="rpDate">
+      <div class="stat">
+        <div><b id="rpAbs">0</b><span>غايب</span></div>
+        <div><b id="rpPres">0</b><span>حاضر</span></div>
+        <div><b id="rpPend">0</b><span>محتاجة قرار</span></div>
+      </div>
+      <div id="rpList"></div>
+      <button class="btn gold" id="btnRpMsg" style="margin-top:8px">📨 رسائل أولياء الأمور لكل الغايبين</button>
+      <p class="small">بيفتح تبويب الرسائل بكل الغايبين في اليوم ده من كل المجموعات، وانت اللي بتدوس "واتساب" لكل واحد.</p>
     </div>
     <div class="card">
       <h2>جدول الأسبوع</h2>
@@ -496,7 +518,7 @@
     }catch(e){}
     return norm(JSON.parse(JSON.stringify(demo)));
   }
-  function norm(s){ s.sessions=s.sessions||[]; s.payments=s.payments||[]; s.exams=s.exams||[]; s.gmeta=s.gmeta||{}; s.tpl=s.tpl||{}; s.sent=s.sent||{}; return s; }
+  function norm(s){ s.sessions=s.sessions||[]; s.payments=s.payments||[]; s.exams=s.exams||[]; s.gmeta=s.gmeta||{}; s.tpl=s.tpl||{}; s.sent=s.sent||{}; s.cfg=s.cfg||{}; return s; }
   function save(){
     try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ toast("مش قادر أحفظ على الجهاز: " + e.message, false); }
     renderAll();
@@ -582,12 +604,14 @@
     }
     var sess = currentSession(true);
     if(sess.present.indexOf(code) >= 0){ beep(true); toast("✔ " + stu.name + " متسجل حاضر بالفعل", true); return; }
+    var late = false, gm = state.gmeta[group], ee = gm && endOf(gm, $("sessDate").value);
+    if(ee && new Date() > ee) late = true;
     sess.present.push(code);
     var k = sess.absent.indexOf(code);
     if(k >= 0) sess.absent.splice(k,1);
     save();
     beep(true);
-    toast("✔ " + stu.name + " — حاضر", true);
+    toast("✔ " + stu.name + " — حاضر" + (late ? " (بعد ميعاد التحضير)" : ""), true);
   }
 
   function toggleStudent(code){
@@ -954,14 +978,18 @@ function amrCardSvg(s, showPh){
     var out = [];
     if(type==="absence"){
       var date = $("msgDate").value, g = $("msgGroup").value;
-      var sess = null;
-      state.sessions.forEach(function(s){ if(s.date===date && s.group===g) sess = s; });
-      if(!sess) return {rows:[], hint:"مفيش حصة متسجلة للمجموعة دي في التاريخ ده. سجّل الحضور الأول."};
-      sess.absent.forEach(function(c){
-        var s = byCode(c); if(!s) return;
-        out.push({s:s, key:"abs|"+date+"|"+g+"|"+c, vars:{date:date, group:g}});
+      var gl = g === "__all__" ? groups() : [g], found = false;
+      gl.forEach(function(gg){
+        var sess = sessionOn(date, gg);
+        if(!sess || sess.cancelled) return;
+        found = true;
+        sess.absent.forEach(function(c){
+          var s = byCode(c); if(!s) return;
+          out.push({s:s, key:"abs|"+date+"|"+gg+"|"+c, vars:{date:date, group:gg}});
+        });
       });
-      return {rows:out, hint:"بتظهر هنا بس الطلاب المتسجلين غايب بالاسم في الحصة دي. اللي لم يُسجل مش بيتحسب غايب."};
+      if(!found) return {rows:[], hint:"مفيش حصة متسجلة في التاريخ ده. سجّل الحضور الأول."};
+      return {rows:out, hint:"بتظهر هنا الطلاب المسجلين غايب في الحصص دي (بالاسم أو تلقائي بعد انتهاء الميعاد). اللي لم يُسجل قبل قفل الحصة مش بيتحسب غايب."};
     }
     if(type==="fees"){
       var m = monthNow();
@@ -990,7 +1018,7 @@ function amrCardSvg(s, showPh){
     $("msgRowA").style.display = (type==="absence"||type==="general") ? "flex" : "none";
     $("msgRowE").style.display = type==="exam" ? "block" : "none";
     $("msgDate").parentNode.style.display = type==="absence" ? "block" : "none";
-    fillSelect($("msgGroup"), groupItems(), null);
+    fillSelect($("msgGroup"), groupItems(type==="absence" ? "كل المجموعات" : null), null);
     fillSelect($("msgExam"), state.exams.slice().reverse().map(function(e){ return {v:e.id, t:e.title+" — "+e.group}; }), null);
     if(document.activeElement !== $("msgTpl") || $("msgTpl").dataset.type !== type){
       $("msgTpl").value = tplFor(type); $("msgTpl").dataset.type = type;
@@ -1040,17 +1068,125 @@ function amrCardSvg(s, showPh){
     }
   }
 
+  /* ---------------- auto absence + daily report ---------------- */
+  function schedDays(m){ return (m && m.days && m.days.length) ? m.days : (m && m.day ? [m.day] : []); }
+  function pad2(n){ return ("0"+n).slice(-2); }
+  function isoOf(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+  function endOf(m, iso){ if(!m || !m.to) return null; var d = new Date(iso+"T"+m.to+":00"); return isNaN(d.getTime()) ? null : d; }
+  function sessionOn(date, g){ for(var i=0;i<state.sessions.length;i++) if(state.sessions[i].date===date && state.sessions[i].group===g) return state.sessions[i]; return null; }
+  function ensureSession(date, g){
+    var s = sessionOn(date, g);
+    if(!s){ s = {key:date+"|"+g, date:date, group:g, present:[], absent:[]}; state.sessions.push(s); }
+    return s;
+  }
+  function eligible(g, date){ return studentsOfGroup(g).filter(function(s){ return !s.start || String(s.start) <= date; }); }
+  function sessionsDue(){          /* scheduled sessions whose window ended: [{date,g,sess}] */
+    var out = [], now = new Date(), since = state.cfg.since || isoOf(now);
+    var gs = groups();
+    for(var back=0; back<=31; back++){
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate()-back), iso = isoOf(d);
+      if(iso < since) break;
+      var dn = DAYS[d.getDay()];
+      gs.forEach(function(g){
+        var m = state.gmeta[g]; if(!m || !m.to) return;
+        if(schedDays(m).indexOf(dn) < 0) return;
+        var e = endOf(m, iso); if(!e || now < e) return;
+        out.push({date:iso, g:g, sess:sessionOn(iso, g)});
+      });
+    }
+    return out;
+  }
+  function autoClose(){
+    if(!state.cfg.auto) return 0;
+    var n = 0;
+    sessionsDue().forEach(function(x){
+      var s = x.sess;
+      if(!s || s.cancelled || s.closed) return;
+      if(!s.present.length) return;               /* nobody scanned: needs the teacher's decision */
+      s.autoAbs = s.autoAbs || [];
+      eligible(x.g, x.date).forEach(function(st){
+        if(s.present.indexOf(st.code) >= 0 || s.absent.indexOf(st.code) >= 0) return;
+        s.absent.push(st.code); s.autoAbs.push(st.code); n++;
+      });
+      s.closed = true; n++;
+    });
+    return n;
+  }
+  function autoTick(){
+    if(autoClose()){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} renderAll(); if(typeof syncTouch==="function") syncTouch(); }
+  }
+  function renderReport(){
+    if(!$("rpList")) return;
+    var date = $("rpDate").value || todayISO(), now = new Date(), box = $("rpList");
+    box.innerHTML = "";
+    var dn = DAYS[new Date(date+"T12:00:00").getDay()], abs = 0, pres = 0, pend = 0, any = false;
+    groups().forEach(function(g){
+      var m = state.gmeta[g] || {}, s = sessionOn(date, g);
+      var sched = schedDays(m).indexOf(dn) >= 0;
+      if(!sched && !s) return;
+      any = true;
+      var e = endOf(m, date), ended = e ? now >= e : false;
+      var div = document.createElement("div"); div.className = "msgrow";
+      div.innerHTML = '<div class="top"><b></b><span class="pill"></span></div><div class="pv"></div><div class="acts"></div>';
+      div.querySelector("b").textContent = g;
+      var pill = div.querySelector(".pill"), pv = div.querySelector(".pv"), acts = div.querySelector(".acts");
+      function btn(txt, fn){ var b = document.createElement("button"); b.className = "cp"; b.textContent = txt; b.onclick = fn; acts.appendChild(b); }
+      var win = (m.time||"") + (m.to ? " – " + m.to : "");
+      if(s && s.cancelled){
+        pill.className = "pill n"; pill.textContent = "حصة ملغية"; pv.textContent = win;
+        btn("رجّع الحصة", function(){ delete s.cancelled; save(); });
+      } else if(s && s.present.length){
+        pres += s.present.length; abs += s.absent.length;
+        var auto = (s.autoAbs||[]).length;
+        pill.className = "pill " + (e && !ended && !s.closed ? "n" : "p");
+        pill.textContent = s.closed ? "اتقفلت" : (e && !ended ? "لسه مفتوحة" : "اتسجلت");
+        var names = s.absent.map(function(c){ var st = byCode(c); return st ? st.name : "كود "+c; });
+        pv.textContent = "حاضر " + s.present.length + " • غايب " + s.absent.length + (auto ? " (منهم " + auto + " تلقائي)" : "") + (win ? " • " + win : "") + (names.length ? "\n" + names.join("، ") : "");
+        pv.style.whiteSpace = "pre-line";
+        if(s.absent.length) btn("رسائل الغايبين", function(){ openAbsence(date, g); });
+      } else if(ended && eligible(g, date).length){
+        pend++; pill.className = "pill d"; pill.textContent = "ما اتمسحش حد";
+        pv.textContent = "الميعاد خلص (" + win + ") ومفيش ولا طالب اتسجل. الحصة اتعملت؟";
+        btn("اتعملت: سجّل الكل غايب", function(){
+          if(!confirm("هتسجل كل طلاب " + g + " (" + eligible(g,date).length + ") غايب في " + date + ". متأكد؟")) return;
+          var ss = ensureSession(date, g); ss.autoAbs = ss.autoAbs || [];
+          eligible(g, date).forEach(function(st){ if(ss.absent.indexOf(st.code) < 0 && ss.present.indexOf(st.code) < 0){ ss.absent.push(st.code); ss.autoAbs.push(st.code); } });
+          ss.closed = true; save();
+        });
+        btn("الحصة ملغية", function(){ var ss = ensureSession(date, g); ss.cancelled = true; save(); });
+      } else {
+        pill.className = "pill n"; pill.textContent = e ? "لسه ما بدأتش/شغالة" : "من غير ميعاد انتهاء";
+        pv.textContent = win || "حدد ميعاد انتهاء التحضير للمجموعة دي عشان الغياب التلقائي.";
+        if(s && s.absent.length) abs += s.absent.length;
+      }
+      box.appendChild(div);
+    });
+    if(!any) box.innerHTML = '<span class="small">مفيش مجموعات ليها حصة في اليوم ده (' + dn + ') حسب الجدول.</span>';
+    $("rpAbs").textContent = abs; $("rpPres").textContent = pres; $("rpPend").textContent = pend;
+  }
+  function openAbsence(date, g){
+    document.querySelector('nav button[data-tab="msg"]').click();
+    $("msgType").value = "absence"; $("msgTpl").dataset.type = "";
+    $("msgDate").value = date; renderMsg();
+    $("msgGroup").value = g; renderMsg();
+  }
+  function renderAutoCfg(){
+    if(!$("autoOn")) return;
+    $("autoOn").checked = !!state.cfg.auto;
+    $("autoNote").textContent = state.cfg.auto ? "شغال من تاريخ " + (state.cfg.since||"") + " (الحصص قبل كده مش بتتأثر)." : "مقفول.";
+  }
+
   function renderGroups(){
     var todayName = DAYS[new Date().getDay()];
     var tl = $("todayList"); tl.innerHTML = "";
     var any = false;
     groups().forEach(function(g){
-      var m = state.gmeta[g]; if(!m || m.day !== todayName) return;
+      var m = state.gmeta[g]; if(!m || schedDays(m).indexOf(todayName) < 0) return;
       any = true;
       var li = document.createElement("li");
       li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn gold" style="width:auto;padding:8px 12px">ابدأ التحضير</button>';
       li.querySelector("b").textContent = g;
-      li.querySelector("span").textContent = (m.time||"") + (m.room ? " • " + m.room : "") + " • " + studentsOfGroup(g).length + " طالب";
+      li.querySelector("span").textContent = (m.time||"") + (m.to ? " – " + m.to : "") + (m.room ? " • " + m.room : "") + " • " + studentsOfGroup(g).length + " طالب";
       li.querySelector("button").onclick = function(){
         document.querySelector('nav button[data-tab="att"]').click();
         $("sessDate").value = todayISO(); $("sessGroup").value = g; renderAttendance();
@@ -1063,13 +1199,13 @@ function amrCardSvg(s, showPh){
     var wk = $("weekList"); wk.innerHTML = "";
     var shown = false;
     WEEK.forEach(function(d){
-      var gs = groups().filter(function(g){ return state.gmeta[g] && state.gmeta[g].day===d; })
+      var gs = groups().filter(function(g){ return state.gmeta[g] && schedDays(state.gmeta[g]).indexOf(d) >= 0; })
         .sort(function(a,b){ return (state.gmeta[a].time||"") < (state.gmeta[b].time||"") ? -1 : 1; });
       if(!gs.length) return; shown = true;
       var row = document.createElement("div"); row.className = "tt";
       var dd = document.createElement("div"); dd.className="d"; dd.textContent = d; row.appendChild(dd);
       var body = document.createElement("div"); body.style.flex="1";
-      gs.forEach(function(g){ var p=document.createElement("div"); p.className="small"; p.textContent = (state.gmeta[g].time||"--:--") + " • " + g + (state.gmeta[g].room ? " • " + state.gmeta[g].room : ""); body.appendChild(p); });
+      gs.forEach(function(g){ var p=document.createElement("div"); p.className="small"; p.textContent = (state.gmeta[g].time||"--:--") + (state.gmeta[g].to ? "–" + state.gmeta[g].to : "") + " • " + g + (state.gmeta[g].room ? " • " + state.gmeta[g].room : ""); body.appendChild(p); });
       row.appendChild(body); wk.appendChild(row);
     });
     if(!shown) wk.innerHTML = '<span class="small">لسه مفيش مواعيد. ضيف ميعاد مجموعة فوق.</span>';
@@ -1079,8 +1215,8 @@ function amrCardSvg(s, showPh){
       li.innerHTML = '<div class="who"><b></b><span></span></div>';
       li.querySelector("b").textContent = g;
       var m = state.gmeta[g];
-      li.querySelector("span").textContent = studentsOfGroup(g).length + " طالب" + (m ? " • " + m.day + " " + (m.time||"") : " • بدون ميعاد");
-      li.onclick = function(){ $("gName").value = g; if(m){ $("gDay").value = m.day; $("gTime").value = m.time||""; $("gRoom").value = m.room||""; } };
+      li.querySelector("span").textContent = studentsOfGroup(g).length + " طالب" + (m ? " • " + schedDays(m).join("+") + " " + (m.time||"") + (m.to ? "–" + m.to : "") : " • بدون ميعاد");
+      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; extraDaysSet(sd.slice(1)); } };
       gl.appendChild(li);
     });
   }
@@ -1125,6 +1261,25 @@ function amrCardSvg(s, showPh){
     $("xHonor").textContent = rows.length ? "لوحة الشرف: " + rows.slice(0,3).map(function(x,i){ return (i+1)+") "+x.s.name+" ("+x.v+")"; }).join("  ") : "";
   }
 
+
+  function extraDaysGet(){ return [].slice.call(document.querySelectorAll("#gDays input:checked")).map(function(i){ return i.value; }); }
+  function extraDaysSet(list){ [].slice.call(document.querySelectorAll("#gDays input")).forEach(function(i){ i.checked = list.indexOf(i.value) >= 0; }); }
+  function wireV9(){
+    var box = $("gDays");
+    DAYS.forEach(function(d){ var l = document.createElement("label"); l.style.cssText = "display:flex;gap:4px;align-items:center;margin:0"; l.innerHTML = '<input type="checkbox" style="width:auto"> '; l.querySelector("input").value = d; l.appendChild(document.createTextNode(d)); box.appendChild(l); });
+    if(state.cfg.auto === undefined){ state.cfg.auto = true; state.cfg.since = todayISO(); try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    $("rpDate").value = todayISO();
+    $("rpDate").onchange = renderReport;
+    $("autoOn").onchange = function(){
+      state.cfg.auto = this.checked;
+      if(this.checked) state.cfg.since = todayISO();
+      save();
+      toast(this.checked ? "التحضير التلقائي شغال من النهاردة" : "التحضير التلقائي اتقفل", true);
+    };
+    $("btnRpMsg").onclick = function(){ openAbsence($("rpDate").value || todayISO(), "__all__"); };
+    setInterval(autoTick, 60000);
+    document.addEventListener("visibilitychange", function(){ if(!document.hidden) autoTick(); });
+  }
   function wireV2(){
     $("pMonth").value = monthNow(); $("mMonth").value = monthNow(); $("msgDate").value = todayISO(); $("xDate").value = todayISO();
     $("mMonth").onchange = renderLedger; $("mGroupF").onchange = renderLedger;
@@ -1135,7 +1290,8 @@ function amrCardSvg(s, showPh){
     $("btnGrp").onclick = function(){
       var n = $("gName").value.trim();
       if(!n){ toast("اكتب اسم المجموعة", false); return; }
-      state.gmeta[n] = {day:$("gDay").value, time:$("gTime").value, room:$("gRoom").value.trim()};
+      var ds = [$("gDay").value].concat(extraDaysGet()).filter(function(x,i,a){ return a.indexOf(x)===i; });
+      state.gmeta[n] = {day:ds[0], days:ds, time:$("gTime").value, to:$("gTo").value, room:$("gRoom").value.trim()};
       save(); toast("تم حفظ الميعاد", true);
     };
     $("btnExam").onclick = function(){
@@ -1516,6 +1672,7 @@ function amrCardSvg(s, showPh){
 
   /* ---------------- wiring ---------------- */
   function renderAll(){
+    if(!renderAll.busy){ renderAll.busy = true; try{ if(autoClose()){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} if(typeof syncTouch==="function" && typeof sync!=="undefined") syncTouch(); } }finally{ renderAll.busy = false; } }
     var g = $("sessGroup").value;
     var sel = $("sessGroup");
     var keep = sel.value;
@@ -1530,7 +1687,7 @@ function amrCardSvg(s, showPh){
     groups().forEach(function(x){ var o=document.createElement("option"); o.value=x; o.textContent=x; qsel.appendChild(o); });
     if(keepQ && (keepQ === "__all__" || groups().indexOf(keepQ) >= 0)) qsel.value = keepQ;
     else if(groups().length) qsel.value = groups()[0];
-    renderStudents(); renderAttendance(); renderFees(); renderQr(); renderLedger(); renderMsg(); renderGroups(); renderExams();
+    renderStudents(); renderAttendance(); renderFees(); renderQr(); renderLedger(); renderMsg(); renderGroups(); renderExams(); renderReport(); renderAutoCfg();
     $("hdrInfo").textContent = state.students.length + " طالب";
     $("storeInfo").textContent = "الطلاب: " + state.students.length +
       " • الحصص المسجلة: " + state.sessions.length +
@@ -1566,7 +1723,7 @@ function amrCardSvg(s, showPh){
   $("btnReset").onclick = function(){
     var sess = currentSession(false);
     if(!sess) return;
-    sess.present = []; sess.absent = [];
+    sess.present = []; sess.absent = []; sess.closed = false; sess.autoAbs = [];
     save();
   };
   $("btnAddStu").onclick = function(){
@@ -1647,7 +1804,7 @@ function amrCardSvg(s, showPh){
       try{
         var s = JSON.parse(r.result);
         if(!s.students) throw new Error("ملف غير صالح");
-        state = norm({students:s.students, sessions:s.sessions||[], payments:s.payments||[], exams:s.exams||[], gmeta:s.gmeta||{}, tpl:s.tpl||{}, sent:s.sent||{}});
+        state = norm({students:s.students, sessions:s.sessions||[], payments:s.payments||[], exams:s.exams||[], gmeta:s.gmeta||{}, tpl:s.tpl||{}, sent:s.sent||{}, cfg:s.cfg||{}});
         syncDetach();
         save();
         toast("تم استرجاع النسخة", true);
@@ -1697,7 +1854,7 @@ function amrCardSvg(s, showPh){
     st.sessions.forEach(function(x){ put("session", x.key, x); });
     st.payments.forEach(function(x){ put("payment", x.pid, x); });
     st.exams.forEach(function(x){ put("exam", x.id, x); });
-    put("meta", "main", {gmeta:st.gmeta, tpl:st.tpl, sent:st.sent});
+    put("meta", "main", {gmeta:st.gmeta, tpl:st.tpl, sent:st.sent, cfg:st.cfg||{}});
     return r;
   }
   function recOf(id){ var p = id.indexOf(":"); return {t:id.slice(0,p), k:decodeURIComponent(id.slice(p+1))}; }
@@ -1712,7 +1869,7 @@ function amrCardSvg(s, showPh){
     if(t === "meta"){
       if(d.d) return;
       var m = JSON.parse(d.v);
-      state.gmeta = m.gmeta || {}; state.tpl = m.tpl || {}; state.sent = m.sent || {};
+      state.gmeta = m.gmeta || {}; state.tpl = m.tpl || {}; state.sent = m.sent || {}; state.cfg = m.cfg || state.cfg || {};
       return;
     }
     var obj = d.d ? null : JSON.parse(d.v);
@@ -1966,6 +2123,7 @@ function amrCardSvg(s, showPh){
   }
 
   wireV2();
+  wireV9();
   syncWire();
   wireV3();
   wireV7();
@@ -1980,4 +2138,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-</html>
+  </html>
