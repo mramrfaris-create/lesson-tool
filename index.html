@@ -141,6 +141,8 @@
           <select id="sessGroup"></select>
         </div>
       </div>
+      <p class="small" id="autoGrp" style="background:#E8F0FB;border-radius:10px;padding:8px;margin:8px 0 4px"></p>
+      <button class="btn ghost" id="btnAutoGrp" type="button" style="display:none;margin-bottom:8px"></button>
       <div class="stat">
         <div><b id="cPresent">0</b><span>حاضر</span></div>
         <div><b id="cAbsent">0</b><span>غايب</span></div>
@@ -438,6 +440,11 @@
       <input type="file" id="xlsFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       <p class="small">أول صف عناوين. الأعمدة: كود، الاسم، المجموعة، الصف، ولي الأمر، رقم ولي الأمر، المصاريف الشهرية، تاريخ البداية. لو الكود موجود بيتحدّث الطالب، ولو فاضي بيتضاف طالب جديد. الأفضل تنزّل ملف الطلاب من هنا الأول وتعدّل عليه.</p>
       <p class="small" id="xlsNote"></p>
+      <label for="gFile" style="margin-top:12px">استيراد مجموعات ومواعيدها من Excel أو CSV</label>
+      <button class="btn" id="btnGTpl">📄 تحميل ملف المجموعات الفاضي</button>
+      <input type="file" id="gFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="margin-top:8px">
+      <p class="small">أعمدة: المجموعة، الصف، الأيام، من، إلى، القاعة. الوقت بنظام 24 ساعة.</p>
+      <p class="small" id="gNote"></p>
     </div>
     <div class="card">
       <h2>النسخ الاحتياطي</h2>
@@ -530,6 +537,7 @@
   function groups(){
     var seen = {}, out = [];
     state.students.forEach(function(s){ if(s.group && !seen[s.group]){ seen[s.group]=1; out.push(s.group); } });
+    Object.keys(state.gmeta||{}).forEach(function(g){ if(g && !seen[g]){ seen[g]=1; out.push(g); } });
     out.sort();
     return out;
   }
@@ -586,10 +594,48 @@
     return state.students.filter(function(s){ return s.group === g; });
   }
 
+  function stamp(sess, code, hm){
+    sess.log = sess.log || {}; sess.log[code] = Date.now();
+    if(hm){ sess.times = sess.times || {}; sess.times[code] = hm; }
+  }
+  function hhmm(){ var d = new Date(); return ("0"+d.getHours()).slice(-2) + ":" + ("0"+d.getMinutes()).slice(-2); }
+  function mergeSess(l, r){          /* per student: the newest change wins; present beats absent on a tie */
+    var codes = {}, out = {key:l.key||r.key, date:l.date||r.date, group:l.group||r.group, present:[], absent:[], log:{}, times:{}};
+    var orig = {};
+    [l,r].forEach(function(x){ (x.present||[]).concat(x.absent||[]).forEach(function(c){ orig[String(c)] = c; }); (Object.keys(x.log||{})).forEach(function(c){ codes[c]=1; }); (x.present||[]).concat(x.absent||[]).forEach(function(c){ codes[c]=1; }); });
+    function ov(c){ return (c in orig) ? orig[c] : (isNaN(+c) ? c : +c); }
+    var ex = {}; Object.keys(l).concat(Object.keys(r)).forEach(function(k){ ex[k]=1; });
+    Object.keys(ex).forEach(function(k){ if(["present","absent","log","times","autoAbs","closed","cancelled","key","date","group"].indexOf(k)<0) out[k] = (k in r) ? r[k] : l[k]; });
+    var auto = {}; (l.autoAbs||[]).concat(r.autoAbs||[]).forEach(function(c){ auto[c]=1; });
+    Object.keys(codes).sort(function(x,y){ return (+x - +y) || (x<y?-1:1); }).forEach(function(c){
+      var ll = (l.log||{})[c]||0, rl = (r.log||{})[c]||0;
+      var lp = (l.present||[]).map(String).indexOf(c)>=0, rp = (r.present||[]).map(String).indexOf(c)>=0;
+      var la = (l.absent||[]).map(String).indexOf(c)>=0, ra = (r.absent||[]).map(String).indexOf(c)>=0;
+      var st;
+      if(lp===rp && la===ra) st = lp?"p":(la?"a":"n");
+      else if(ll>rl) st = lp?"p":(la?"a":"n");
+      else if(rl>ll) st = rp?"p":(ra?"a":"n");
+      else st = (lp||rp)?"p":((la||ra)?"a":"n");
+      if(st==="p") out.present.push(ov(c)); else if(st==="a") out.absent.push(ov(c));
+      out.log[c] = Math.max(ll, rl);
+      var t = (l.times||{})[c] || (r.times||{})[c]; var tl=(l.times||{})[c], tr=(r.times||{})[c];
+      if(tl && tr) t = tl < tr ? tl : tr;
+      if(t && st==="p") out.times[c] = t;
+    });
+    var tm = {}; Object.keys(out.times).sort().forEach(function(c){ tm[c] = out.times[c]; }); out.times = tm;
+    var lg = {}; Object.keys(out.log).sort().forEach(function(c){ lg[c] = out.log[c]; }); out.log = lg;
+    out.autoAbs = out.absent.filter(function(c){ return auto[String(c)]; });
+    out.closed = !!(l.closed || r.closed); out.cancelled = !!(l.cancelled || r.cancelled);
+    return out;
+  }
   function recordScan(code){
     var stu = byCode(code);
     if(!stu){ beep(false); toast("كارت مش معروف: " + code, false); return; }
     var group = $("sessGroup").value;
+    if(stu.group !== group && autoOn()){
+      var ag = activeGroups();
+      if(ag.some(function(x){ return x.g === stu.group; })){ $("sessGroup").value = stu.group; $("sessDate").value = todayISO(); group = stu.group; renderAttendance(); autoGroupTick(); }
+    }
     if(!group){ beep(false); toast("اختار المجموعة الأول", false); return; }
     if(stu.group !== group){
       beep(false);
@@ -597,12 +643,16 @@
       return;
     }
     var sess = currentSession(true);
-    if(sess.present.indexOf(code) >= 0){ beep(true); toast("✔ " + stu.name + " متسجل حاضر بالفعل", true); return; }
+    if(sess.present.indexOf(code) >= 0){
+      var t0 = sess.times && sess.times[code];
+      beep(false); toast("⚠️ " + stu.name + " اتسجل قبل كده" + (t0 ? " الساعة " + t0 : "") + " (مش هتتسجل تاني)", false); return;
+    }
     var late = false, gm = state.gmeta[group], ee = gm && endOf(gm, $("sessDate").value);
     if(ee && new Date() > ee) late = true;
     sess.present.push(code);
     var k = sess.absent.indexOf(code);
     if(k >= 0) sess.absent.splice(k,1);
+    stamp(sess, code, hhmm());
     save();
     beep(true);
     toast("✔ " + stu.name + " — حاضر" + (late ? " (بعد ميعاد التحضير)" : ""), true);
@@ -611,9 +661,9 @@
   function toggleStudent(code){
     var sess = currentSession(true);
     var pi = sess.present.indexOf(code), ai = sess.absent.indexOf(code);
-    if(pi >= 0){ sess.present.splice(pi,1); sess.absent.push(code); }
-    else if(ai >= 0){ sess.absent.splice(ai,1); }
-    else { sess.present.push(code); }
+    if(pi >= 0){ sess.present.splice(pi,1); sess.absent.push(code); stamp(sess, code); }
+    else if(ai >= 0){ sess.absent.splice(ai,1); stamp(sess, code); }
+    else { sess.present.push(code); stamp(sess, code, hhmm()); }
     save();
   }
 
@@ -1081,7 +1131,7 @@ function amrCardSvg(s, showPh){
       s.autoAbs = s.autoAbs || [];
       eligible(x.g, x.date).forEach(function(st){
         if(s.present.indexOf(st.code) >= 0 || s.absent.indexOf(st.code) >= 0) return;
-        s.absent.push(st.code); s.autoAbs.push(st.code); n++;
+        s.absent.push(st.code); s.autoAbs.push(st.code); stamp(s, st.code); n++;
       });
       s.closed = true; n++;
     });
@@ -1125,7 +1175,7 @@ function amrCardSvg(s, showPh){
         btn("اتعملت: سجّل الكل غايب", function(){
           if(!confirm("هتسجل كل طلاب " + g + " (" + eligible(g,date).length + ") غايب في " + date + ". متأكد؟")) return;
           var ss = ensureSession(date, g); ss.autoAbs = ss.autoAbs || [];
-          eligible(g, date).forEach(function(st){ if(ss.absent.indexOf(st.code) < 0 && ss.present.indexOf(st.code) < 0){ ss.absent.push(st.code); ss.autoAbs.push(st.code); } });
+          eligible(g, date).forEach(function(st){ if(ss.absent.indexOf(st.code) < 0 && ss.present.indexOf(st.code) < 0){ ss.absent.push(st.code); ss.autoAbs.push(st.code); stamp(ss, st.code); } });
           ss.closed = true; save();
         });
         btn("الحصة ملغية", function(){ var ss = ensureSession(date, g); ss.cancelled = true; save(); });
@@ -1164,7 +1214,7 @@ function amrCardSvg(s, showPh){
       li.querySelector("span").textContent = (m.time||"") + (m.to ? " – " + m.to : "") + (m.room ? " • " + m.room : "") + " • " + studentsOfGroup(g).length + " طالب";
       li.querySelector("button").onclick = function(){
         document.querySelector('nav button[data-tab="att"]').click();
-        $("sessDate").value = todayISO(); $("sessGroup").value = g; renderAttendance();
+        $("sessDate").value = todayISO(); $("sessGroup").value = g; localStorage.setItem(AUTOGRP_KEY, actSig(activeGroups())); renderAttendance(); autoGroupTick();
       };
       tl.appendChild(li);
     });
@@ -1497,6 +1547,57 @@ function amrCardSvg(s, showPh){
     });
     return {added:added, updated:updated, skipped:skipped};
   }
+  function normTime(v){
+    if(typeof v==="number"){ if(v>=0 && v<1){ var mm = Math.round(v*1440); return pad2(Math.floor(mm/60)%24)+":"+pad2(mm%60); } return ""; }
+    var t = toEn(v).trim(); if(!t) return "";
+    var pm = /م|pm/i.test(t), am = /ص|am/i.test(t);
+    var m = /(\d{1,2})\s*[:.]\s*(\d{2})/.exec(t) || /^(\d{1,2})\s*(?:ص|م|am|pm)?$/i.exec(t);
+    if(!m) return "";
+    var h = +m[1], mi = m[2] ? +m[2] : 0;
+    if(pm && h<12) h += 12; if(am && h===12) h = 0;
+    if(h>23 || mi>59) return "";
+    return pad2(h)+":"+pad2(mi);
+  }
+  function normDays(v){
+    var t = toEn(v).replace(/[إأآ]/g,"ا").replace(/ى/g,"ي"), out = [];
+    var names = {"الاحد":"الأحد","الاثنين":"الاثنين","الاتنين":"الاثنين","الثلاثاء":"الثلاثاء","التلات":"الثلاثاء","الاربعاء":"الأربعاء","الاربع":"الأربعاء","الخميس":"الخميس","الجمعة":"الجمعة","السبت":"السبت"};
+    Object.keys(names).forEach(function(k){ if(t.indexOf(k)>=0 && out.indexOf(names[k])<0) out.push(names[k]); });
+    return out.sort(function(a,b){ return DAYS.indexOf(a)-DAYS.indexOf(b); });
+  }
+  function importGroups(rows){
+    if(!rows.length) throw new Error("الملف فاضي");
+    var H = {name:["المجموعة","اسم المجموعة","group","name"], stage:["الصف","stage"], days:["الأيام","اليوم","الايام","days"], from:["من","البداية","من الساعة","from"], to:["إلى","الى","النهاية","to"], room:["القاعة","المكان","room"]};
+    var head = rows[0].map(function(x){ return String(x).trim(); }), map = {};
+    Object.keys(H).forEach(function(k){ for(var i=0;i<head.length;i++){ if(H[k].indexOf(head[i])>=0 || H[k].indexOf(head[i].toLowerCase())>=0){ map[k]=i; break; } } });
+    if(map.name==null) throw new Error("مش لاقي عمود المجموعة");
+    function cell(r,k){ return map[k]==null ? "" : (r[map[k]]==null ? "" : r[map[k]]); }
+    var res = {added:0, updated:0, skipped:[], names:[]};
+    rows.slice(1).forEach(function(r, i){
+      var n = String(cell(r,"name")).trim();
+      if(!n || /^\(?\s*مثال/.test(n)) return;
+      var days = normDays(cell(r,"days")), fr = normTime(cell(r,"from")), to = normTime(cell(r,"to"));
+      if(!days.length || !fr || !to){ res.skipped.push(n + " (" + (!days.length ? "اليوم" : (!fr ? "ساعة البداية" : "ساعة النهاية")) + " مش مفهوم)"); return; }
+      var ex = state.gmeta[n], room = String(cell(r,"room")).trim();
+      state.gmeta[n] = {day:days[0], days:days, time:fr, to:to, room:room || (ex && ex.room) || "", stage:String(cell(r,"stage")).trim() || (ex && ex.stage) || ""};
+      if(ex) res.updated++; else res.added++;
+      res.names.push(n);
+    });
+    return res;
+  }
+  function groupTemplateSheets(){
+    return [
+      {name:"المجموعات", rows:[["المجموعة","الصف","الأيام","من","إلى","القاعة"],
+        ["مثال - احذف الصف ده","تانية ثانوي","السبت والثلاثاء","17:00","19:00","قاعة ١"],
+        ["أولى إعدادي - السبت","أولى إعدادي","السبت","13:30","15:00",""]], widths:[26,18,22,10,10,14]},
+      {name:"تعليمات", rows:[["تعليمات ملف المجموعات"],
+        ["1) كل مجموعة في صف. اسم المجموعة بالظبط زي ما مكتوب في الطلاب (عمود المجموعة)."],
+        ["2) الأيام: اكتب يوم أو أكتر (السبت والثلاثاء)."],
+        ["3) من وإلى: بنظام 24 ساعة (13:30 و15:00). ممكن تكتب 1:30 م."],
+        ["4) من وإلى هما نافذة التحضير. التحضير التلقائي بيفتح من 15 دقيقة قبل البداية لحد النهاية."],
+        ["5) في البرنامج: تاب البيانات > استيراد مجموعات من Excel أو CSV. لو المجموعة موجودة ميعادها بيتحدّث."],
+        ["6) احفظ الملف بصيغة xlsx أو csv ومتغيّرش أسماء العناوين."]], widths:[100]}
+    ];
+  }
   function templateSheets(){
     var head = ["كود","الاسم","المجموعة","الصف","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية"];
     var ins = [["تعليمات استخدام الملف"],
@@ -1536,6 +1637,32 @@ function amrCardSvg(s, showPh){
         $("xlsNote").textContent = "اتنزّل الملف الفاضي (ملف-الطلاب-فاضي.xlsx). املاه وبعدين استورده من هنا.";
         toast("جاري تنزيل الملف الفاضي", true);
       }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
+    };
+    $("btnGTpl").onclick = function(){
+      try{
+        var blob = buildWorkbook(groupTemplateSheets());
+        var url = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = url; a.download = "ملف-المجموعات-فاضي.xlsx";
+        document.body.appendChild(a); a.click();
+        setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+        $("gNote").textContent = "اتنزّل ملف-المجموعات-فاضي.xlsx. املاه وبعدين اختاره من هنا.";
+      }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
+    };
+    $("gFile").onchange = function(e){
+      var f = e.target.files && e.target.files[0]; if(!f) return;
+      var isCsv = /\.csv$/i.test(f.name) || /csv/.test(f.type);
+      var p = isCsv ? new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(parseCsv(r.result)); }; r.onerror=rej; r.readAsText(f); })
+                    : new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(r.result); }; r.onerror=rej; r.readAsArrayBuffer(f); }).then(parseXlsx);
+      p.then(function(rows){
+        var snap = JSON.stringify(state.gmeta);
+        var r = importGroups(rows);
+        var msg = "هيتضاف " + r.added + " مجموعة ويتحدّث ميعاد " + r.updated + (r.skipped.length ? "\nهيتخطّى: " + r.skipped.join("، ") : "") + "\nتكمل؟";
+        if(!r.names.length && !r.skipped.length){ state.gmeta = JSON.parse(snap); toast("مفيش مجموعات في الملف", false); return; }
+        if(!confirm(msg)){ state.gmeta = JSON.parse(snap); return; }
+        save(); $("gNote").textContent = "تم: إضافة " + r.added + " وتحديث " + r.updated + (r.skipped.length ? ". اتخطّى: " + r.skipped.join("، ") : "") + ".";
+        toast("تم استيراد المجموعات", true);
+      }).catch(function(err){ toast("مقدرتش أقرا الملف: " + (err && err.message ? err.message : err), false); });
+      e.target.value = "";
     };
     $("xlsFile").onchange = function(e){
       var f = e.target.files && e.target.files[0]; if(!f) return;
@@ -1642,7 +1769,7 @@ function amrCardSvg(s, showPh){
     $("pcMonth").value = monthNow();
     $("pcStart").onclick=function(){ pcStream ? pcStop() : pcStart(); };
     pcRenderList();
-    window.__pcHandle = pcHandle;
+    window.__pcHandle = pcHandle; window.__recordScan = recordScan;
   }
 
   /* ---------------- wiring ---------------- */
@@ -1686,19 +1813,20 @@ function amrCardSvg(s, showPh){
   $("fStart").value = todayISO();
   $("sessDate").onchange = renderAttendance;
   $("sessGroup").onchange = renderAttendance;
-  $("btnCam").onclick = function(){ stream ? stopCamera() : startCamera(); };
+  $("btnCam").onclick = function(){ if(!stream) autoGroupTick(); stream ? stopCamera() : startCamera(); };
   $("btnAll").onclick = function(){
     var sess = currentSession(true);
     studentsOfGroup($("sessGroup").value).forEach(function(s){
-      if(sess.present.indexOf(s.code) < 0) sess.present.push(s.code);
-      var i = sess.absent.indexOf(s.code); if(i >= 0) sess.absent.splice(i,1);
+      if(sess.present.indexOf(s.code) < 0){ sess.present.push(s.code); stamp(sess, s.code, hhmm()); }
+      var i = sess.absent.indexOf(s.code); if(i >= 0){ sess.absent.splice(i,1); stamp(sess, s.code); }
     });
     save();
   };
   $("btnReset").onclick = function(){
     var sess = currentSession(false);
     if(!sess) return;
-    sess.present = []; sess.absent = []; sess.closed = false; sess.autoAbs = [];
+    sess.present.concat(sess.absent).forEach(function(c){ stamp(sess, c); });
+    sess.present = []; sess.absent = []; sess.closed = false; sess.autoAbs = []; sess.times = {};
     save();
   };
   $("btnAddStu").onclick = function(){
@@ -1855,6 +1983,10 @@ function amrCardSvg(s, showPh){
       return;
     }
     var obj = d.d ? null : JSON.parse(d.v);
+    if(t === "session" && !d.d){
+      var li = -1; for(var q=0;q<state.sessions.length;q++) if(String(state.sessions[q].key) === k){ li = q; break; }
+      if(li >= 0){ state.sessions[li] = mergeSess(state.sessions[li], obj); return; }
+    }
     if(t === "student") put(state.students, function(x){ return x.code; }, obj);
     else if(t === "session") put(state.sessions, function(x){ return x.key; }, obj);
     else if(t === "payment") put(state.payments, function(x){ return x.pid; }, obj);
@@ -1879,14 +2011,14 @@ function amrCardSvg(s, showPh){
       if(lh === rh){ sync.base[id] = rh; sync.u[id] = ru; return; }
       if(d.d && !lrec){ delete sync.base[id]; sync.u[id] = ru; return; }
       /* first contact (never synced this id) and both sides differ: keep local, ask user */
-      if(!force && !(id in sync.base) && lrec && !d.d && id.indexOf("meta:") !== 0){
+      if(!force && !(id in sync.base) && lrec && !d.d && id.indexOf("meta:") !== 0 && id.indexOf("session:") !== 0){
         sync.hold[id] = true; conflicts++; return;
       }
       try{ applyRec(d); }catch(e){ return; }
       if(d.d) delete sync.base[id]; else sync.base[id] = rh;
       sync.u[id] = ru; delete sync.hold[id]; changed++;
     });
-    if(changed){ persistLocal(); }
+    if(changed){ persistLocal(); try{ syncTouch(); }catch(e){} }
     sync.cfg.last = Date.now();
     syncSaveMeta();
     if(conflicts) toast("في " + conflicts + " سجل متعارض بين الموبايل والسحابة. اتحفظ اللي على الجهاز. استخدم ⬇️ أو ⬆️ للحسم.", false);
@@ -2110,6 +2242,64 @@ function amrCardSvg(s, showPh){
     setTimeout(startCamera, 300);
   }
 
+
+  /* ---------------- auto group by schedule ---------------- */
+  var AUTOGRP_KEY = "amr_autogrp_manual", GRACE = 15;
+  function hm(t){ if(!t) return null; var a = String(t).split(":"), n = (+a[0])*60 + (+a[1]||0); return isNaN(n) ? null : n; }
+  function activeGroups(now){
+    now = now || new Date();
+    var dn = DAYS[now.getDay()], cur = now.getHours()*60 + now.getMinutes(), out = [];
+    groups().forEach(function(g){
+      var m = state.gmeta[g]; if(!m || !m.time || !m.to) return;
+      if(schedDays(m).indexOf(dn) < 0) return;
+      var st = hm(m.time), en = hm(m.to); if(st == null || en == null) return;
+      if(cur >= st - GRACE && cur < en) out.push({g:g, start:st, end:en, time:m.time, to:m.to});
+    });
+    out.sort(function(a,b){ return b.start - a.start; });
+    return out;
+  }
+  function manualSig(){ return localStorage.getItem(AUTOGRP_KEY); }
+  function autoOn(){ return !manualSig(); }
+  function actSig(act){ return act.map(function(x){ return x.g; }).sort().join("|"); }
+  function nextToday(now){
+    var dn = DAYS[now.getDay()], cur = now.getHours()*60 + now.getMinutes(), best = null;
+    groups().forEach(function(g){
+      var m = state.gmeta[g]; if(!m || !m.time || schedDays(m).indexOf(dn) < 0) return;
+      var st = hm(m.time); if(st == null || st - GRACE <= cur) return;
+      if(!best || st < best.st) best = {g:g, st:st, time:m.time};
+    });
+    return best;
+  }
+  function autoGroupTick(){
+    var note = $("autoGrp"), btn = $("btnAutoGrp"); if(!note) return;
+    var now = new Date(), act = activeGroups(now), sel = $("sessGroup"), sig = actSig(act);
+    var ms = manualSig();
+    if(ms !== null && ms !== sig && act.length){ localStorage.removeItem(AUTOGRP_KEY); ms = null; }   /* a new window started: back to automatic */
+    var txt = "", changed = false;
+    if(ms === null){
+      if(act.length){
+        var keep = act.some(function(x){ return x.g === sel.value; });
+        if(!keep){ sel.value = act[0].g; changed = true; }
+        if($("sessDate").value !== todayISO()){ $("sessDate").value = todayISO(); changed = true; }
+        var cur = act.filter(function(x){ return x.g === sel.value; })[0] || act[0];
+        txt = "🟢 تلقائي: المجموعة اللي ميعادها شغال دلوقتي: " + cur.g + " (" + cur.time + " – " + cur.to + ")";
+        if(act.length > 1) txt += "\nفي تداخل مواعيد مع: " + act.filter(function(x){ return x.g !== cur.g; }).map(function(x){ return x.g; }).join("، ") + ". الكارت بيتسجل في مجموعة الطالب لو ميعادها شغال.";
+      } else {
+        var nx = nextToday(now);
+        txt = "⚪ تلقائي: مفيش مجموعة ميعادها شغال دلوقتي." + (nx ? " الجاية: " + nx.g + " الساعة " + nx.time + "." : "") + " اختار المجموعة يدوي لو هتسجل برضه.";
+      }
+      btn.style.display = "none";
+    } else {
+      txt = "✋ اختيار يدوي: " + (sel.value || "—") + ". هيرجع تلقائي لوحده لما ميعاد مجموعة تانية يبدأ." + (act.length ? "\nالشغالة دلوقتي: " + act.map(function(x){ return x.g; }).join("، ") : "");
+      btn.textContent = "رجّع الاختيار التلقائي"; btn.style.display = "";
+    }
+    note.style.whiteSpace = "pre-line"; note.textContent = txt;
+    if(changed) renderAttendance();
+  }
+
+  $("sessGroup").addEventListener("change", function(){ localStorage.setItem(AUTOGRP_KEY, actSig(activeGroups())); autoGroupTick(); });
+  $("btnAutoGrp").onclick = function(){ localStorage.removeItem(AUTOGRP_KEY); autoGroupTick(); };
+  setInterval(autoGroupTick, 20000);
   wireV2();
   wireV9();
   syncWire();
@@ -2120,6 +2310,7 @@ function amrCardSvg(s, showPh){
     renderQr();
     
   renderAll();
+  autoGroupTick();
   if("serviceWorker" in navigator && location.protocol.indexOf("http")===0){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
 })();
 </script>
