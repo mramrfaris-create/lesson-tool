@@ -165,6 +165,10 @@
     </div>
     <div class="card">
       <h2>طلاب المجموعة</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn ghost" id="fltAll" type="button">الكل</button>
+        <button class="btn ghost" id="fltOut" type="button">غايبين / لم يتسجلوا (0)</button>
+      </div>
       <ul class="list" id="attList"></ul>
     </div>
   </section>
@@ -658,6 +662,16 @@
     toast("✔ " + stu.name + " — حاضر" + (late ? " (بعد ميعاد التحضير)" : ""), true);
   }
 
+  var attOut = false;
+  function markPresent(code){
+    var sess = currentSession(true), stu = byCode(code);
+    if(sess.present.indexOf(code) >= 0){ toast(stu.name + " متسجل حاضر بالفعل" + (sess.times && sess.times[code] ? " الساعة " + sess.times[code] : ""), false); return; }
+    sess.present.push(code);
+    var k = sess.absent.indexOf(code); if(k >= 0) sess.absent.splice(k,1);
+    if(sess.autoAbs){ var q = sess.autoAbs.indexOf(code); if(q >= 0) sess.autoAbs.splice(q,1); }
+    stamp(sess, code, hhmm());
+    save(); toast("✔ " + stu.name + " اتسجل حاضر (يدوي)", true);
+  }
   function toggleStudent(code){
     var sess = currentSession(true);
     var pi = sess.present.indexOf(code), ai = sess.absent.indexOf(code);
@@ -677,7 +691,12 @@
     $("cNone").textContent = Math.max(0, list.length - present.length - absent.length);
     var ul = $("attList");
     ul.innerHTML = "";
-    if(!list.length){ ul.innerHTML = '<li><span class="small">مفيش طلاب في المجموعة دي. ضيفهم من تبويب الطلاب.</span></li>'; }
+    var outN = list.filter(function(s){ return present.indexOf(s.code) < 0; }).length;
+    $("fltOut").textContent = "غايبين / لم يتسجلوا (" + outN + ")";
+    $("fltOut").style.background = attOut ? "#F4B400" : ""; $("fltAll").style.background = attOut ? "" : "#F4B400";
+    if(attOut) list = list.filter(function(s){ return present.indexOf(s.code) < 0; });
+    if(!list.length && attOut){ ul.innerHTML = '<li><span class="small">' + (sess ? "كل الطلاب اتسجلوا حاضر 👍" : "لسه مفيش حصة متسجلة.") + '</span></li>'; }
+    else if(!list.length){ ul.innerHTML = '<li><span class="small">مفيش طلاب في المجموعة دي. ضيفهم من تبويب الطلاب.</span></li>'; }
     list.forEach(function(s){
       var li = document.createElement("li");
       var cls = present.indexOf(s.code) >= 0 ? "p" : (absent.indexOf(s.code) >= 0 ? "a" : "n");
@@ -686,6 +705,12 @@
       li.querySelector("b").textContent = s.name;
       li.querySelector("span").textContent = "كود " + s.code;
       li.onclick = function(){ toggleStudent(s.code); };
+      if(cls !== "p"){
+        var hb = document.createElement("button");
+        hb.type = "button"; hb.className = "btn gold"; hb.style.cssText = "width:auto;padding:8px 12px;margin-inline-start:8px"; hb.textContent = "حضّره";
+        hb.onclick = function(ev){ ev.stopPropagation(); markPresent(s.code); };
+        li.appendChild(hb);
+      }
       ul.appendChild(li);
     });
     var note = $("sessNote");
@@ -1814,6 +1839,8 @@ function amrCardSvg(s, showPh){
   $("sessDate").onchange = renderAttendance;
   $("sessGroup").onchange = renderAttendance;
   $("btnCam").onclick = function(){ if(!stream) autoGroupTick(); stream ? stopCamera() : startCamera(); };
+  $("fltAll").onclick = function(){ attOut = false; renderAttendance(); };
+  $("fltOut").onclick = function(){ attOut = true; renderAttendance(); };
   $("btnAll").onclick = function(){
     var sess = currentSession(true);
     studentsOfGroup($("sessGroup").value).forEach(function(s){
