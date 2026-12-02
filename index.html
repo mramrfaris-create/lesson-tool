@@ -723,6 +723,14 @@
   }
 
   /* ---------------- students ---------------- */
+  function moveStudent(code, newGroup){
+    var st = byCode(code); if(!st) return;
+    var old = st.group || "";
+    if(!confirm("تنقل " + st.name + " من " + (old || "بدون مجموعة") + " إلى " + newGroup + "؟\nالحضور القديم بيفضل متسجل في مجموعته القديمة، والمدفوعات ملهاش علاقة بالمجموعة.")) return;
+    st.group = newGroup;
+    var gm = state.gmeta[newGroup]; if(gm && gm.stage) st.stage = gm.stage;
+    save(); toast("✔ " + st.name + " اتنقل إلى " + newGroup, true);
+  }
   function renderStudents(){
     $("stuCount").textContent = state.students.length;
     var q = ($("stuSearch").value || "").trim();
@@ -732,12 +740,25 @@
       if(!q) return true;
       return s.name.indexOf(q) >= 0 || String(s.code) === q;
     });
-    rows.slice(0, 400).forEach(function(s){
+    rows.slice(0, 1000).forEach(function(s){
       var li = document.createElement("li");
-      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost" style="width:auto;padding:8px 12px">حذف</button>';
+      li.style.flexWrap = "wrap";
+      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost mv" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto;padding:8px 12px">حذف</button>';
       li.querySelector("b").textContent = s.name;
       li.querySelector("span").textContent = "كود " + s.code + " • " + (s.group || "بدون مجموعة") + (s.parent ? " • ولي الأمر: " + s.parent : "");
-      li.querySelector("button").onclick = function(){
+      li.querySelector(".mv").onclick = function(){
+        if(li.querySelector(".mvbox")) return;
+        var box = document.createElement("div"); box.className = "mvbox"; box.style.cssText = "flex-basis:100%;display:flex;gap:6px;margin-top:8px;align-items:center";
+        var sel = document.createElement("select"); sel.style.flex = "1";
+        var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "انقله لأي مجموعة؟"; sel.appendChild(o0);
+        groups().filter(function(g){ return g !== s.group; }).forEach(function(g){ var o = document.createElement("option"); o.value = g; o.textContent = g; sel.appendChild(o); });
+        var ok = document.createElement("button"); ok.type = "button"; ok.className = "btn gold"; ok.style.cssText = "width:auto;padding:8px 12px"; ok.textContent = "نقل";
+        var no = document.createElement("button"); no.type = "button"; no.className = "btn ghost"; no.style.cssText = "width:auto;padding:8px 12px"; no.textContent = "إلغاء";
+        no.onclick = function(){ box.remove(); };
+        ok.onclick = function(){ if(!sel.value){ toast("اختار المجموعة الجديدة", false); return; } moveStudent(s.code, sel.value); };
+        box.appendChild(sel); box.appendChild(ok); box.appendChild(no); li.appendChild(box);
+      };
+      li.querySelector(".del").onclick = function(){
         if(!confirm("تحذف " + s.name + "؟")) return;
         state.students = state.students.filter(function(x){ return x.code !== s.code; });
         save();
@@ -749,7 +770,7 @@
     groups().forEach(function(g){ var o=document.createElement("option"); o.value=g; dl.appendChild(o); });
     var cl = $("codeList");
     cl.innerHTML = "";
-    state.students.slice(0,400).forEach(function(s){ var o=document.createElement("option"); o.value=s.code; o.label=s.name; cl.appendChild(o); });
+    state.students.slice(0,1000).forEach(function(s){ var o=document.createElement("option"); o.value=s.code; o.label=s.name; cl.appendChild(o); });
   }
 
   /* ---------------- fees ---------------- */
@@ -2343,4 +2364,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-                           </html>
+    </html>
