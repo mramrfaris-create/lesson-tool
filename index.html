@@ -446,6 +446,14 @@
       <h2>ملف Excel</h2>
       <p class="small">بينزل على موبايلك في تنزيلات Chrome (مش بيتبعت على واتساب). الملف فيه 4 شيتات: الطلاب والحضور والمدفوعات والامتحانات.</p>
       <button class="btn gold" id="btnXlsx">⬇️ تنزيل Excel (الكل)</button>
+      <h2 style="margin-top:14px;font-size:15px">تقرير الحضور الشهري</h2>
+      <p class="small">ملف Excel لكل مجموعة: كل طلابها صفوف (كود، اسم)، وعمود لكل حصة في الشهر (صح = حضر، خطأ = غاب)، وفي الآخر عدد الحضور وعدد الغياب. لو اخترت "كل المجموعات" بينزل ملف منفصل لكل مجموعة.</p>
+      <div class="row">
+        <div><label for="arMonth">الشهر</label><input id="arMonth" type="month"></div>
+        <div><label for="arGroup">المجموعة</label><select id="arGroup"></select></div>
+      </div>
+      <button class="btn gold" id="btnAttRep" style="margin-top:8px">⬇️ تنزيل تقرير الحضور (Excel)</button>
+      <p class="small" id="arNote"></p>
       <button class="btn" id="btnTpl" style="margin-top:8px">📄 تحميل ملف فاضي</button>
       <label for="xlsFile" style="margin-top:12px">استيراد طلاب من Excel أو CSV</label>
       <input type="file" id="xlsFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
@@ -1347,6 +1355,8 @@ function amrCardSvg(s, showPh){
     var gpsame = gp.options.length === gpi.length && gpi.every(function(x,i){ return gp.options[i].value === x.v; });
     if(!gpsame){ gp.innerHTML = ""; gpi.forEach(function(x){ var o=document.createElement("option"); o.value=x.v; o.textContent=x.t; gp.appendChild(o); }); }
     gp.value = "";
+    fillSelect($("arGroup"), groupItems("كل المجموعات"), null);
+    if(!$("arGroup").value) $("arGroup").value = "__all__";
     var wk = $("weekList"); wk.innerHTML = "";
     var shown = false;
     WEEK.forEach(function(d){
@@ -1516,6 +1526,35 @@ function amrCardSvg(s, showPh){
     var files = [{name:"[Content_Types].xml",data:ct},{name:"_rels/.rels",data:rels},{name:"xl/workbook.xml",data:wb},{name:"xl/_rels/workbook.xml.rels",data:wbr},{name:"xl/styles.xml",data:styles}];
     sheets.forEach(function(s,i){ files.push({name:"xl/worksheets/sheet"+(i+1)+".xml", data:sheetXml(s.rows, s.widths)}); });
     return zipStore(files);
+  }
+  function attMonthSheets(month, gsel){
+    var gl = gsel === "__all__" ? groups() : [gsel], out = [], used = {};
+    gl.forEach(function(g){
+      var sess = state.sessions.filter(function(x){ return x.group === g && String(x.date||"").slice(0,7) === month && !x.cancelled && ((x.present||[]).length + (x.absent||[]).length) > 0; })
+        .sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+      if(!sess.length) return;
+      var codes = {}, list = [];
+      studentsOfGroup(g).forEach(function(st){ if(!codes[st.code]){ codes[st.code] = 1; list.push(st); } });
+      sess.forEach(function(x){ (x.present||[]).concat(x.absent||[]).forEach(function(c){ var st = byCode(c); if(st && !codes[st.code]){ codes[st.code] = 1; list.push(st); } }); });
+      var ak = function(t){ return String(t||"").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[\u0622\u0623\u0625\u0671]/g,"\u0627").replace(/\u0649/g,"\u064A").replace(/\u0629/g,"\u0647").trim(); };
+      list.sort(function(a,b){ var x = ak(a.name), y = ak(b.name); return x < y ? -1 : (x > y ? 1 : a.code - b.code); });
+      var head = ["كود","الاسم"].concat(sess.map(function(x){ return x.date.slice(8) + "/" + x.date.slice(5,7); })).concat(["عدد الحضور","عدد الغياب"]);
+      var rows = [head];
+      list.forEach(function(st){
+        var pr = 0, ab = 0, r = [st.code, st.name];
+        sess.forEach(function(x){
+          var isP = (x.present||[]).map(String).indexOf(String(st.code)) >= 0, isA = (x.absent||[]).map(String).indexOf(String(st.code)) >= 0;
+          if(isP){ r.push("صح"); pr++; } else if(isA){ r.push("خطأ"); ab++; } else r.push("");
+        });
+        r.push(pr); r.push(ab); rows.push(r);
+      });
+      var nm = String(g).replace(/[\\\/?*\[\]:]/g, " ").slice(0,31) || "مجموعة", base = nm, n = 2;
+      while(used[nm]){ nm = base.slice(0, 28) + " " + n++; }
+      used[nm] = 1;
+      var widths = [8, 26]; sess.forEach(function(){ widths.push(7); }); widths.push(11); widths.push(11);
+      out.push({name:nm, rows:rows, widths:widths});
+    });
+    return out;
   }
   function exportRows(){
     var stu = [["كود","الاسم","المجموعة","الصف","رقم الطالب","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية","المطلوب","المدفوع","المتبقي"]];
@@ -1752,6 +1791,25 @@ function amrCardSvg(s, showPh){
         setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
         $("xlsNote").textContent = "اتنزّل ملف lesson-data-" + todayISO() + ".xlsx. دوّر عليه في تنزيلات Chrome أو مدير الملفات.";
         toast("جاري تنزيل ملف Excel", true);
+      }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
+    };
+    $("arMonth").value = monthNow();
+    $("btnAttRep").onclick = function(){
+      try{
+        var m = $("arMonth").value || monthNow();
+        var sheets = attMonthSheets(m, $("arGroup").value || "__all__");
+        if(!sheets.length){ toast("مفيش حصص متسجلة في الشهر ده", false); $("arNote").textContent = "مفيش حضور متسجل في شهر " + monthName(m) + " للمجموعة دي."; return; }
+        sheets.forEach(function(sh, i){
+          setTimeout(function(){
+            var blob = buildWorkbook([sh]);
+            var url = URL.createObjectURL(blob), a = document.createElement("a");
+            a.href = url; a.download = "حضور-" + sh.name.replace(/[\\\/:*?"<>|]/g, " ").trim() + "-" + m + ".xlsx";
+            document.body.appendChild(a); a.click();
+            setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+          }, i * 900);
+        });
+        $("arNote").textContent = "اتنزّل " + sheets.length + " ملف (ملف لكل مجموعة) بشهر " + m + ". دوّر عليهم في التنزيلات." + (sheets.length > 1 ? " لو Chrome سأل 'تنزيل ملفات متعددة' اضغط سماح." : "");
+        toast("جاري تنزيل تقرير الحضور", true);
       }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
     };
     $("btnTpl").onclick = function(){
