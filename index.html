@@ -250,6 +250,7 @@
       <div class="row">
         <div><label for="pNote">ملاحظة</label><input id="pNote" placeholder="اختياري"></div>
       </div>
+      <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="pSib" checked style="width:auto"> يشمل الإخوات المربوطين (بيتسجل لكل أخ مصاريفه عن نفس الشهر)</label>
       <button class="btn gold" id="btnPay">تسجيل الدفعة</button>
     </div>
     <div class="card">
@@ -360,6 +361,8 @@
       <p class="small">بعد ميعاد "ينتهي" أي طالب ما اتمسحش كارته بيتسجل غايب لوحده (لو التحضير التلقائي شغال تحت).</p>
       <label for="gRoom">القاعة / المكان</label>
       <input id="gRoom" placeholder="اختياري">
+      <label for="gFee">المصاريف الشهرية للمجموعة (كل طلابها بياخدوها، إلا لو ليهم سعر خاص)</label>
+      <input id="gFee" inputmode="numeric" placeholder="مثال: 300">
       <button class="btn" id="btnGrp">حفظ الميعاد</button>
     </div>
     <div class="card">
@@ -554,6 +557,12 @@
     if(b.getDate() < a.getDate()) m -= 1;
     return Math.max(0, m) + 1;
   }
+  function feeOf(s){
+    if(!s || s.exempt) return 0;
+    var f = Number(s.fee)||0; if(f > 0) return f;
+    var gm = state.gmeta && state.gmeta[s.group]; return (gm && Number(gm.fee)) || 0;
+  }
+  function sibsOf(s){ return (s && s.sib) ? state.students.filter(function(x){ return x.sib === s.sib && x.code !== s.code; }) : []; }
   function paidFor(code){
     var t = 0;
     state.payments.forEach(function(p){ if(p.code === code) t += Number(p.amount)||0; });
@@ -748,12 +757,36 @@
       if(!q) return true;
       return s.name.indexOf(q) >= 0 || String(s.code) === q;
     });
+    var nk = function(n){ return String(n||"").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[\u0622\u0623\u0625\u0671]/g,"\u0627").replace(/\u0649/g,"\u064A").replace(/\u0629/g,"\u0647").replace(/\s+/g," ").trim(); };
+    rows = rows.map(function(s){ return {s:s, k:nk(s.name)}; }).sort(function(a,b){ return a.k < b.k ? -1 : a.k > b.k ? 1 : (a.s.code - b.s.code); }).map(function(x){ return x.s; });
     rows.slice(0, 1000).forEach(function(s){
       var li = document.createElement("li");
       li.style.flexWrap = "wrap";
-      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost mv" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto;padding:8px 12px">حذف</button>';
+      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost ed" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">رسوم</button><button class="btn ghost mv" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto;padding:8px 12px">حذف</button>';
       li.querySelector("b").textContent = s.name;
-      li.querySelector("span").textContent = "كود " + s.code + " • " + (s.group || "بدون مجموعة") + (s.parent ? " • ولي الأمر: " + s.parent : "");
+      li.querySelector("span").textContent = "كود " + s.code + " • " + (s.group || "بدون مجموعة") + (s.parent ? " • ولي الأمر: " + s.parent : "") + (s.exempt ? " • معفي من المصاريف" : (Number(s.fee)>0 ? " • سعر خاص " + money(s.fee) : (feeOf(s) ? " • " + money(feeOf(s)) + " (سعر المجموعة)" : ""))) + (sibsOf(s).length ? " • إخوات: " + sibsOf(s).map(function(b){ return b.name; }).join("، ") : "");
+      li.querySelector(".ed").onclick = function(){
+        if(li.querySelector(".edbox")) return;
+        var box = document.createElement("div"); box.className = "edbox"; box.style.cssText = "flex-basis:100%;margin-top:8px;display:flex;flex-direction:column;gap:6px";
+        box.innerHTML = '<label class="small">سعر خاص شهري (سيبه فاضي = سعر المجموعة)</label><input class="edfee" inputmode="numeric"><label class="small" style="display:flex;gap:8px;align-items:center"><input class="edex" type="checkbox" style="width:auto"> معفي من المصاريف (مش عليه حاجة)</label><label class="small">ربط أخ/أخت: اكتب كود الأخ أو الأخت</label><div style="display:flex;gap:6px"><input class="edsib" inputmode="numeric" placeholder="كود"><button class="btn ghost edlink" type="button" style="width:auto;padding:8px 12px">اربط</button><button class="btn ghost edunlink" type="button" style="width:auto;padding:8px 12px">فك الربط</button></div><div style="display:flex;gap:6px"><button class="btn gold edsave" type="button" style="width:auto;padding:8px 12px">حفظ</button><button class="btn ghost edno" type="button" style="width:auto;padding:8px 12px">إغلاق</button></div>';
+        box.querySelector(".edfee").value = Number(s.fee)>0 ? s.fee : ""; box.querySelector(".edfee").placeholder = "سعر المجموعة: " + money((state.gmeta[s.group] && state.gmeta[s.group].fee) || 0);
+        box.querySelector(".edex").checked = !!s.exempt;
+        var applyEd = function(){
+          s.fee = Number(toEn(box.querySelector(".edfee").value)) || 0; s.exempt = box.querySelector(".edex").checked ? true : undefined;
+          if(!s.exempt) delete s.exempt;
+        };
+        box.querySelector(".edsave").onclick = function(){ applyEd(); save(); toast("تم الحفظ", true); };
+        box.querySelector(".edlink").onclick = function(){
+          var o = byCode(parseInt(toEn(box.querySelector(".edsib").value), 10));
+          if(!o || o.code === s.code){ toast("الكود مش صحيح", false); return; }
+          applyEd(); var id = s.sib || o.sib || ("f" + s.code + "-" + Date.now());
+          state.students.forEach(function(x){ if(x.sib && (x.sib === o.sib || x.sib === s.sib)) x.sib = id; });
+          s.sib = id; o.sib = id; save(); toast("اتربط بـ " + o.name, true);
+        };
+        box.querySelector(".edunlink").onclick = function(){ applyEd(); delete s.sib; save(); toast("اتفك الربط", true); };
+        box.querySelector(".edno").onclick = function(){ box.remove(); };
+        li.appendChild(box);
+      };
       li.querySelector(".mv").onclick = function(){
         if(li.querySelector(".mvbox")) return;
         var box = document.createElement("div"); box.className = "mvbox"; box.style.cssText = "flex-basis:100%;display:flex;gap:6px;margin-top:8px;align-items:center";
@@ -787,12 +820,12 @@
     var ul = $("feeList");
     ul.innerHTML = "";
     state.students.forEach(function(s){
-      var need = (Number(s.fee)||0) * monthsSince(s.start);
+      var need = feeOf(s) * monthsSince(s.start);
       var got = paidFor(s.code);
       req += need; paid += got;
       var due = need - got;
       var cls = due <= 0 ? "p" : (got === 0 ? "d" : "a");
-      var txt = due <= 0 ? "مدفوع" : (got === 0 ? "لم يدفع" : "متأخر");
+      var txt = s.exempt ? "معفي" : (due <= 0 ? "مدفوع" : (got === 0 ? "لم يدفع" : "متأخر"));
       var li = document.createElement("li");
       li.innerHTML = '<div class="who"><b></b><span></span></div><span class="pill ' + cls + '">' + txt + '</span>';
       li.querySelector("b").textContent = s.name;
@@ -972,7 +1005,7 @@ function amrCardSvg(s, showPh){
   function payMonth(p){ return p.month || String(p.date||"").slice(0,7); }
   function paidInMonth(code, m){ var t=0; state.payments.forEach(function(p){ if(p.code===code && payMonth(p)===m) t += Number(p.amount)||0; }); return t; }
   function startsBy(s, m){ return String(s.start||"").slice(0,7) <= m; }
-  function balanceOf(s){ return (Number(s.fee)||0) * monthsSince(s.start) - paidFor(s.code); }
+  function balanceOf(s){ return feeOf(s) * monthsSince(s.start) - paidFor(s.code); }
   function toEn(str){ return String(str||"").replace(/[\u0660-\u0669]/g,function(c){return c.charCodeAt(0)-1632;}).replace(/[\u06F0-\u06F9]/g,function(c){return c.charCodeAt(0)-1776;}); }
   function waNumber(phone){
     var d = toEn(phone).replace(/\D/g,"");
@@ -1023,11 +1056,12 @@ function amrCardSvg(s, showPh){
     var exp=0, got=0, unp=0, ul=$("monthList");
     ul.innerHTML = "";
     list.forEach(function(s){
-      var fee = Number(s.fee)||0, pd = paidInMonth(s.code, m);
+      var fee = feeOf(s), pd = paidInMonth(s.code, m);
       exp += fee; got += pd;
-      var cls = pd >= fee && fee>0 ? "p" : (pd>0 ? "a" : "d");
-      var txt = pd >= fee && fee>0 ? "دفع" : (pd>0 ? "جزء" : "لم يدفع");
-      if(!(pd >= fee && fee>0)) unp++;
+      var okp = s.exempt || (pd >= fee && fee>0);
+      var cls = okp ? "p" : (pd>0 ? "a" : "d");
+      var txt = s.exempt ? "معفي" : (okp ? "دفع" : (pd>0 ? "جزء" : "لم يدفع"));
+      if(!okp) unp++;
       var li = document.createElement("li");
       li.innerHTML = '<div class="who"><b></b><span></span></div><span class="pill '+cls+'">'+txt+'</span>';
       li.querySelector("b").textContent = s.name;
@@ -1043,7 +1077,7 @@ function amrCardSvg(s, showPh){
     var ou = $("overdueList"); ou.innerHTML = "";
     if(!od.length) ou.innerHTML = '<li><span class="small">مفيش متأخرين. 👌</span></li>';
     od.slice(0,200).forEach(function(x){
-      var fee = Number(x.s.fee)||1, months = Math.ceil(x.due/fee);
+      var fee = feeOf(x.s)||1, months = Math.ceil(x.due/fee);
       var li = document.createElement("li");
       li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost" style="width:auto;padding:8px 12px">رسالة</button>';
       li.querySelector("b").textContent = x.s.name;
@@ -1294,8 +1328,8 @@ function amrCardSvg(s, showPh){
       li.innerHTML = '<div class="who"><b></b><span></span></div>';
       li.querySelector("b").textContent = g;
       var m = state.gmeta[g];
-      li.querySelector("span").textContent = studentsOfGroup(g).length + " طالب" + (m ? " • " + schedDays(m).join("+") + " " + (m.time||"") + (m.to ? "–" + m.to : "") : " • بدون ميعاد");
-      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; extraDaysSet(sd.slice(1)); } };
+      li.querySelector("span").textContent = studentsOfGroup(g).length + " طالب" + (m && m.fee ? " • " + money(m.fee) + " ج/شهر" : "") + (m ? " • " + schedDays(m).join("+") + " " + (m.time||"") + (m.to ? "–" + m.to : "") : " • بدون ميعاد");
+      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; $("gFee").value = m.fee||""; extraDaysSet(sd.slice(1)); } };
       gl.appendChild(li);
     });
   }
@@ -1370,7 +1404,7 @@ function amrCardSvg(s, showPh){
       var n = $("gName").value.trim();
       if(!n){ toast("اكتب اسم المجموعة", false); return; }
       var ds = [$("gDay").value].concat(extraDaysGet()).filter(function(x,i,a){ return a.indexOf(x)===i; });
-      state.gmeta[n] = {day:ds[0], days:ds, time:$("gTime").value, to:$("gTo").value, room:$("gRoom").value.trim()};
+      var oldm = state.gmeta[n] || {}; state.gmeta[n] = {day:ds[0], days:ds, time:$("gTime").value, to:$("gTo").value, room:$("gRoom").value.trim(), stage:oldm.stage, fee:Number(toEn($("gFee").value))||0};
       save(); toast("تم حفظ الميعاد", true);
     };
     $("btnExam").onclick = function(){
@@ -1448,7 +1482,7 @@ function amrCardSvg(s, showPh){
   function exportRows(){
     var stu = [["كود","الاسم","المجموعة","الصف","رقم الطالب","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية","المطلوب","المدفوع","المتبقي"]];
     state.students.forEach(function(s){
-      var need = (Number(s.fee)||0) * monthsSince(s.start), got = paidFor(s.code);
+      var need = feeOf(s) * monthsSince(s.start), got = paidFor(s.code);
       stu.push([s.code, s.name, s.group||"", s.stage||"", s.sphone||"", s.parent||"", s.phone||"", Number(s.fee)||0, s.start||"", need, got, need-got]);
     });
     var att = [["التاريخ","المجموعة","كود","الاسم","الحالة"]];
@@ -1632,7 +1666,7 @@ function amrCardSvg(s, showPh){
       var days = normDays(cell(r,"days")), fr = normTime(cell(r,"from")), to = normTime(cell(r,"to"));
       if(!days.length || !fr || !to){ res.skipped.push(n + " (" + (!days.length ? "اليوم" : (!fr ? "ساعة البداية" : "ساعة النهاية")) + " مش مفهوم)"); return; }
       var ex = state.gmeta[n], room = String(cell(r,"room")).trim();
-      state.gmeta[n] = {day:days[0], days:days, time:fr, to:to, room:room || (ex && ex.room) || "", stage:String(cell(r,"stage")).trim() || (ex && ex.stage) || ""};
+      state.gmeta[n] = {day:days[0], days:days, time:fr, to:to, room:room || (ex && ex.room) || "", stage:String(cell(r,"stage")).trim() || (ex && ex.stage) || "", fee:(ex && ex.fee) || 0};
       if(ex) res.updated++; else res.added++;
       res.names.push(n);
     });
@@ -1755,20 +1789,31 @@ function amrCardSvg(s, showPh){
   function pcUndo(d){
     var i=state.payments.indexOf(d.p);
     if(i<0){ toast("الدفعة مش موجودة", false); return; }
-    state.payments.splice(i,1); d.undone=true; save(); pcRenderList();
+    state.payments.splice(i,1); (d.extra||[]).forEach(function(e){ var j=state.payments.indexOf(e); if(j>=0) state.payments.splice(j,1); }); d.undone=true; save(); pcRenderList();
     toast("اتلغت دفعة " + money(d.p.amount), true);
+  }
+  function addSibPays(s, month, date, extraList){
+    var names = [];
+    sibsOf(s).forEach(function(b){
+      var f = feeOf(b); if(!(f > 0)) return;
+      var left = f - paidInMonth(b.code, month); if(left <= 0) return;
+      var bp = {date:date, month:month, code:b.code, amount:left, note:"تلقائي (أخ/أخت " + s.name + ")"};
+      state.payments.push(bp); names.push(b.name); if(extraList) extraList.push(bp);
+    });
+    return names;
   }
   function pcCommit(code, amount){
     var s=byCode(code); if(!s) return;
     var p={date:todayISO(), month:pcMonth(), code:code, amount:amount, note:"مسح QR"};
-    state.payments.push(p); pcDone.push({p:p, undone:false}); pcPending=null;
+    state.payments.push(p); var ex = []; var sn = addSibPays(s, p.month, p.date, ex);
+    pcDone.push({p:p, extra:ex, undone:false}); pcPending=null;
     $("pcBox").style.display="none"; save(); pcRenderList(); beep(true);
-    toast("تم: " + s.name + " • " + money(amount) + " جنيه", true);
+    toast("تم: " + s.name + " • " + money(amount) + " جنيه" + (sn.length ? " + الإخوات: " + sn.join("، ") : ""), true);
   }
   function pcHandle(code){
     var s=byCode(code);
     if(!s){ beep(false); toast("كارت مش معروف: " + code, false); return; }
-    var typed=Number(toEn($("pcAmount").value)), amount = typed>0 ? typed : (Number(s.fee)||0);
+    var typed=Number(toEn($("pcAmount").value)), amount = typed>0 ? typed : feeOf(s);
     var m=pcMonth(), already=paidInMonth(code, m), box=$("pcBox");
     var dup = already>0;
     if(dup) beep(false);
@@ -1928,10 +1973,12 @@ function amrCardSvg(s, showPh){
     if(!code || !byCode(code)){ toast("اكتب كود طالب صحيح", false); return; }
     if(!amount || amount <= 0){ toast("اكتب مبلغ صحيح", false); return; }
     var pd = $("pDate").value || todayISO();
-    state.payments.push({date:pd, month:($("pMonth").value || pd.slice(0,7)), code:code, amount:amount, note:$("pNote").value.trim()});
+    var pmo = $("pMonth").value || pd.slice(0,7);
+    state.payments.push({date:pd, month:pmo, code:code, amount:amount, note:$("pNote").value.trim()});
+    var sn = $("pSib").checked ? addSibPays(byCode(code), pmo, pd) : [];
     $("pAmount").value=""; $("pNote").value="";
     save();
-    toast("تم تسجيل دفعة " + money(amount) + " لكود " + code, true);
+    toast("تم تسجيل دفعة " + money(amount) + " لكود " + code + (sn.length ? " + دفع تلقائي للإخوات: " + sn.join("، ") : ""), true);
   };
   $("qrGroup").onchange = renderQr;
   $("btnPrint").onclick = function(){ window.print(); };
