@@ -349,7 +349,9 @@
     <div class="card">
       <h2>إضافة / تعديل ميعاد مجموعة</h2>
       <label for="gName">اسم المجموعة</label>
-      <input id="gName" list="groupList2" placeholder="٢ ثانوي - السبت"><datalist id="groupList2"></datalist>
+      <label for="gPick">اختار مجموعة موجودة عشان تعدّلها</label>
+      <select id="gPick"></select>
+      <input id="gName" placeholder="٢ ثانوي - السبت">
       <div class="row">
         <div><label for="gDay">اليوم</label>
           <select id="gDay"><option>السبت</option><option>الأحد</option><option>الاثنين</option><option>الثلاثاء</option><option>الأربعاء</option><option>الخميس</option><option>الجمعة</option></select></div>
@@ -469,6 +471,9 @@
     <div class="card">
       <h2>حالة الجهاز</h2>
       <p class="small" id="storeInfo"></p>
+      <button class="btn danger" id="btnWipeStu" style="margin-bottom:8px">مسح كل الطلاب</button>
+      <button class="btn danger" id="btnWipeGrp" style="margin-bottom:8px">مسح كل المجموعات</button>
+      <div id="wipeBox" style="display:none;border:2px solid #A32A2A;border-radius:12px;padding:12px;margin:8px 0"></div>
       <button class="btn danger" id="btnWipe">مسح كل البيانات</button>
     </div>
   </section>
@@ -1337,8 +1342,11 @@ function amrCardSvg(s, showPh){
       tl.appendChild(li);
     });
     if(!any) tl.innerHTML = '<li><span class="small">مفيش حصص النهاردة (' + todayName + ') حسب الجدول.</span></li>';
-    var dl = $("groupList2"); dl.innerHTML = "";
-    groups().forEach(function(g){ var o=document.createElement("option"); o.value=g; dl.appendChild(o); });
+    var gp = $("gPick"), gpi = [{v:"", t:"— اختار مجموعة —"}];
+    groups().forEach(function(g){ gpi.push({v:g, t:g}); });
+    var gpsame = gp.options.length === gpi.length && gpi.every(function(x,i){ return gp.options[i].value === x.v; });
+    if(!gpsame){ gp.innerHTML = ""; gpi.forEach(function(x){ var o=document.createElement("option"); o.value=x.v; o.textContent=x.t; gp.appendChild(o); }); }
+    gp.value = "";
     var wk = $("weekList"); wk.innerHTML = "";
     var shown = false;
     WEEK.forEach(function(d){
@@ -1995,6 +2003,16 @@ function amrCardSvg(s, showPh){
     save();
     toast("تم استيراد " + added + " طالب", true);
   };
+  $("gPick").onchange = function(){
+    var g = this.value; if(!g) return;
+    var lis = [].slice.call(document.querySelectorAll("#grpList li"));
+    for(var i=0;i<lis.length;i++){ var b = lis[i].querySelector("b"); if(b && b.textContent === g){ lis[i].onclick(); break; } }
+    this.value = "";
+  };
+  (function(){ var fg = $("fGroup"), keep = "";
+    fg.addEventListener("focus", function(){ keep = fg.value; if(keep) fg.value = ""; });
+    fg.addEventListener("blur", function(){ if(!fg.value && keep) fg.value = keep; keep = ""; });
+  })();
   $("stuSearch").oninput = renderStudents;
   $("stuGroupF").onchange = renderStudents;
   $("btnPay").onclick = function(){
@@ -2050,6 +2068,39 @@ function amrCardSvg(s, showPh){
     };
     r.readAsText(f);
   };
+  function openWipe(kind){
+    var box = $("wipeBox"); box.style.display = "block"; box.innerHTML = "";
+    var nS = state.students.length, nG = groups().length, nP = state.payments.length, nA = state.sessions.length;
+    var msg = kind === "stu"
+      ? "هتمسح كل الطلاب (" + nS + ") ومعاهم كل الدفعات (" + nP + ") وسجل الحضور (" + nA + " حصة) ودرجات الامتحانات ورسائل الغياب المتعلّمة. المجموعات ومواعيدها وأسعارها بتفضل زي ما هي. الأكواد هتبدأ من ١ تاني. ممنوع الرجوع بعد كده إلا من نسخة احتياطية."
+      : "هتمسح كل المجموعات (" + nG + ") بمواعيدها وأسعارها، والطلاب (" + nS + ") هيفضلوا موجودين بس من غير مجموعة. سجل الحضور القديم بيفضل زي ما هو.";
+    var h = document.createElement("div"); h.style.cssText = "font-weight:800;color:#A32A2A;margin-bottom:6px"; h.textContent = kind === "stu" ? "⚠️ مسح كل الطلاب" : "⚠️ مسح كل المجموعات"; box.appendChild(h);
+    var p1 = document.createElement("p"); p1.className = "small"; p1.textContent = msg; box.appendChild(p1);
+    var bk = document.createElement("button"); bk.type = "button"; bk.className = "btn ghost"; bk.textContent = "⬇️ نزّل نسخة احتياطية الأول (مهم)"; bk.onclick = function(){ $("btnExport").click(); }; box.appendChild(bk);
+    var p2 = document.createElement("p"); p2.className = "small"; p2.style.marginTop = "8px"; p2.textContent = "للتأكيد اكتب كلمة: مسح"; box.appendChild(p2);
+    var inp = document.createElement("input"); inp.id = "wipeWord"; inp.placeholder = "مسح"; box.appendChild(inp);
+    var row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;margin-top:8px";
+    var ok = document.createElement("button"); ok.type = "button"; ok.className = "btn danger"; ok.id = "wipeGo"; ok.textContent = "امسح فعلاً"; ok.disabled = true;
+    var no = document.createElement("button"); no.type = "button"; no.className = "btn ghost"; no.id = "wipeNo"; no.textContent = "إلغاء";
+    row.appendChild(ok); row.appendChild(no); box.appendChild(row);
+    inp.oninput = function(){ ok.disabled = inp.value.trim() !== "مسح"; };
+    no.onclick = function(){ box.style.display = "none"; box.innerHTML = ""; };
+    ok.onclick = function(){
+      if(inp.value.trim() !== "مسح") return;
+      if(!confirm(kind === "stu" ? "آخر تأكيد: مسح " + nS + " طالب ومدفوعاتهم؟" : "آخر تأكيد: مسح " + nG + " مجموعة؟")) return;
+      if(kind === "stu"){
+        state.students = []; state.payments = []; state.sessions = []; state.sent = {};
+        state.exams.forEach(function(e){ e.scores = {}; });
+      } else {
+        state.gmeta = {};
+        state.students.forEach(function(x){ x.group = ""; });
+      }
+      box.style.display = "none"; box.innerHTML = "";
+      save(); toast(kind === "stu" ? "تم مسح كل الطلاب" : "تم مسح كل المجموعات", true);
+    };
+  }
+  $("btnWipeStu").onclick = function(){ openWipe("stu"); };
+  $("btnWipeGrp").onclick = function(){ openWipe("grp"); };
   $("btnWipe").onclick = function(){
     if(!confirm("هتمسح كل الطلاب والحصص والدفعات من الموبايل." + (sync.cfg.auto ? " المزامنة شغالة فالبيانات هترجع من السحابة." : "") + " متأكد؟")) return;
     state = norm({students:[], sessions:[], payments:[]});
@@ -2450,4 +2501,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-      </html>
+        </html>
