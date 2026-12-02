@@ -366,6 +366,7 @@
       <label for="gFee">المصاريف الشهرية للمجموعة (كل طلابها بياخدوها، إلا لو ليهم سعر خاص)</label>
       <input id="gFee" inputmode="numeric" placeholder="مثال: 300">
       <button class="btn" id="btnGrp">حفظ الميعاد</button>
+      <button class="btn danger" id="btnGrpDel" style="margin-top:8px">🗑️ حذف المجموعة دي</button>
     </div>
     <div class="card">
       <h2>التحضير التلقائي للغياب</h2>
@@ -2061,6 +2062,16 @@ function amrCardSvg(s, showPh){
     save();
     toast("تم استيراد " + added + " طالب", true);
   };
+  $("btnGrpDel").onclick = function(){
+    var g = $("gName").value.trim();
+    if(!g || groups().indexOf(g) < 0){ toast("اختار المجموعة اللي عايز تحذفها الأول (من القايمة اللي فوق أو دوس على اسمها)", false); return; }
+    var n = studentsOfGroup(g).length;
+    if(!confirm("هتحذف مجموعة «" + g + "» (ميعادها وسعرها)." + (n ? " وفيها " + n + " طالب، هيفضلوا موجودين بس من غير مجموعة (تقدر تنقلهم بزرار نقل)." : "") + " سجل الحضور القديم بيفضل. تحذف؟")) return;
+    delete state.gmeta[g];
+    state.students.forEach(function(x){ if(x.group === g) x.group = ""; });
+    ["gName","gTime","gTo","gRoom","gFee"].forEach(function(id){ $(id).value = ""; });
+    save(); toast("اتحذفت مجموعة " + g, true);
+  };
   $("gPick").onchange = function(){
     var g = this.value; if(!g) return;
     var lis = [].slice.call(document.querySelectorAll("#grpList li"));
@@ -2559,4 +2570,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-        </html>
+  </html>
