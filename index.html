@@ -206,6 +206,7 @@
 
     <div class="card">
       <h2>كل الطلاب (<span id="stuCount">0</span>)</h2>
+      <select id="stuGroupF" style="margin-bottom:8px"></select>
       <input id="stuSearch" placeholder="دور بالاسم أو الكود" style="margin-bottom:8px">
       <ul class="list" id="stuList"></ul>
     </div>
@@ -732,11 +733,18 @@
     save(); toast("✔ " + st.name + " اتنقل إلى " + newGroup, true);
   }
   function renderStudents(){
-    $("stuCount").textContent = state.students.length;
+    var gf = $("stuGroupF"), gv = gf.value || "";
+    gf.innerHTML = "";
+    var ga = document.createElement("option"); ga.value = ""; ga.textContent = "كل المجموعات (" + state.students.length + ")"; gf.appendChild(ga);
+    groups().forEach(function(g){ var o = document.createElement("option"); o.value = g; o.textContent = g + " (" + state.students.filter(function(x){ return x.group === g; }).length + ")"; gf.appendChild(o); });
+    if(gv && groups().indexOf(gv) < 0) gv = "";
+    gf.value = gv;
+    $("stuCount").textContent = gv ? state.students.filter(function(x){ return x.group === gv; }).length : state.students.length;
     var q = ($("stuSearch").value || "").trim();
     var ul = $("stuList");
     ul.innerHTML = "";
     var rows = state.students.filter(function(s){
+      if(gv && s.group !== gv) return false;
       if(!q) return true;
       return s.name.indexOf(q) >= 0 || String(s.code) === q;
     });
@@ -1913,6 +1921,7 @@ function amrCardSvg(s, showPh){
     toast("تم استيراد " + added + " طالب", true);
   };
   $("stuSearch").oninput = renderStudents;
+  $("stuGroupF").onchange = renderStudents;
   $("btnPay").onclick = function(){
     var code = parseInt($("pCode").value, 10);
     var amount = Number($("pAmount").value);
@@ -2364,4 +2373,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-    </html>
+        </html>
