@@ -2382,6 +2382,8 @@ function amrCardSvg(s, showPh){
       },
       onUser: function(cb){ return m.au.onAuthStateChanged(m.auth, function(u){ cb(u ? {email:u.email, verified:u.emailVerified} : null); }); },
       signIn: function(){ return m.au.signInWithPopup(m.auth, new m.au.GoogleAuthProvider()); },
+      signInRedirect: function(){ return m.au.signInWithRedirect(m.auth, new m.au.GoogleAuthProvider()); },
+      redirectResult: function(){ return m.au.getRedirectResult(m.auth); },
       signOut: function(){ return m.au.signOut(m.auth); },
       write: function(list){
         var ps = [];
@@ -2417,6 +2419,7 @@ function amrCardSvg(s, showPh){
     var st, cls = "small";
     if(!sync.user){
       st = sync.err === "load" ? "⚠️ مش قادر أحمّل خدمة جوجل. تأكد إن النت شغال وجرّب تاني." : "مش مسجّل دخول. البيانات على الجهاز بس.";
+      if(sync.authErr) st += " ⚠️ آخر محاولة دخول فشلت (كود: " + sync.authErr + ").";
     } else if(sync.denied){
       st = "⛔ الحساب ده (" + sync.user.email + ") مش مسموح له يوصل للبيانات. اطلع وادخل بالحساب الصح.";
     } else if(sync.err === "unverified"){
@@ -2447,13 +2450,31 @@ function amrCardSvg(s, showPh){
     });
   }
   function syncWire(){
+    function authMsg(c, e){
+      if(/unauthorized-domain/.test(c)) return "الدومين بتاع البرنامج مش مضاف في إعدادات Firebase (Authorized domains)";
+      if(/popup-blocked/.test(c)) return "المتصفح قفل نافذة الدخول. اسمح بالنوافذ المنبثقة";
+      if(/popup-closed|cancelled-popup/.test(c)) return "نافذة الدخول اتقفلت قبل ما تخلص";
+      if(/network/.test(c)) return "مشكلة نت";
+      if(/operation-not-allowed/.test(c)) return "تسجيل الدخول بجوجل مش مفعّل في Firebase";
+      return (e && e.message) ? String(e.message).slice(0,120) : "سبب غير معروف";
+    }
+    function authFail(c, e){
+      sync.authErr = c || "unknown";
+      toast("مقدرتش أسجّل الدخول (" + sync.authErr + "): " + authMsg(c, e), false);
+      syncRender();
+    }
     $("btnSignIn").onclick = function(){
-      sync.askAuto = true;
+      sync.askAuto = true; sync.authErr = "";
       syncConnect().catch(function(e){
-        var c = (e && e.code) || "";
-        if(/popup-closed|cancelled/.test(c)) toast("اتلغى تسجيل الدخول", false);
-        else if(/popup-blocked/.test(c)) toast("المتصفح قفل نافذة الدخول. اسمح بالنوافذ المنبثقة وجرّب تاني.", false);
-        else toast("مقدرتش أسجّل الدخول: " + (c || (e && e.message) || "نت؟"), false);
+        var c = (e && e.code) || (e && e.message) || "";
+        var canRedirect = sync.be && sync.be.signInRedirect;
+        if(canRedirect && /popup-closed|cancelled-popup|popup-blocked|operation-not-supported|internal-error|web-storage-unsupported/.test(c)){
+          if(/popup-closed|cancelled-popup/.test(c) && !confirm("نافذة الدخول اتقفلت قبل ما تخلص. تجرّب طريقة تانية؟ (هتتحوّل لصفحة جوجل وبعدها ترجع للبرنامج)")){ authFail(c, e); return; }
+          try{ localStorage.setItem("amr_auth_redirect", String(Date.now())); }catch(x){}
+          sync.be.signInRedirect().catch(function(e2){ try{ localStorage.removeItem("amr_auth_redirect"); }catch(x){} authFail((e2 && e2.code) || "redirect-failed", e2); });
+          return;
+        }
+        authFail(c, e);
       });
     };
     $("btnSignOut").onclick = function(){
@@ -2489,7 +2510,15 @@ function amrCardSvg(s, showPh){
     window.addEventListener("online", function(){ sync.err = ""; syncTouch(); syncRender(); });
     window.addEventListener("offline", syncRender);
     syncRender();
-    if(sync.cfg.wasIn) getBackend().catch(function(){});
+    var rdFlag = null; try{ rdFlag = localStorage.getItem("amr_auth_redirect"); }catch(x){}
+    if(rdFlag){
+      sync.askAuto = true;
+      getBackend().then(function(be){ return be.redirectResult ? be.redirectResult() : null; }).then(function(r){
+        try{ localStorage.removeItem("amr_auth_redirect"); }catch(x){}
+        if(!(r && r.user) && !sync.user){ sync.authErr = "redirect-no-result"; toast("رجعت من جوجل بس الدخول ما كملش (المتصفح بيمنع تخزين الدخول بين المواقع). جرّب تفتح اللينك في تبويب Chrome أو Edge عادي.", false); syncRender(); }
+      }).catch(function(e){ try{ localStorage.removeItem("amr_auth_redirect"); }catch(x){} sync.authErr = (e && e.code) || "redirect-error"; toast("الدخول بعد التحويل فشل (" + sync.authErr + ")", false); syncRender(); });
+    }
+    else if(sync.cfg.wasIn) getBackend().catch(function(){});
   }
 
   // test hook: ?test=1 starts the camera on load (used for automated checks only)
@@ -2570,4 +2599,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-  </html>
+           </html>
