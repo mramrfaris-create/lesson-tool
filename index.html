@@ -2382,6 +2382,7 @@ function amrCardSvg(s, showPh){
       },
       onUser: function(cb){ return m.au.onAuthStateChanged(m.auth, function(u){ cb(u ? {email:u.email, verified:u.emailVerified} : null); }); },
       signIn: function(){ return m.au.signInWithPopup(m.auth, new m.au.GoogleAuthProvider()); },
+      signInCredential: function(idToken, accessToken){ return m.au.signInWithCredential(m.auth, m.au.GoogleAuthProvider.credential(idToken || null, accessToken || null)); },
       signInRedirect: function(){ return m.au.signInWithRedirect(m.auth, new m.au.GoogleAuthProvider()); },
       redirectResult: function(){ return m.au.getRedirectResult(m.auth); },
       signOut: function(){ return m.au.signOut(m.auth); },
@@ -2445,6 +2446,7 @@ function amrCardSvg(s, showPh){
   }
   function syncConnect(){
     syncRender();
+    if(window.AndroidAuth && window.AndroidAuth.start){ getBackend().catch(function(){}); window.AndroidAuth.start(); return Promise.resolve(); }
     return getBackend().then(function(be){
       return be.signIn();
     });
@@ -2463,6 +2465,14 @@ function amrCardSvg(s, showPh){
       toast("مقدرتش أسجّل الدخول (" + sync.authErr + "): " + authMsg(c, e), false);
       syncRender();
     }
+    window.onNativeAuth = function(idToken, accessToken){
+      sync.askAuto = true; sync.authErr = "";
+      return getBackend().then(function(be){
+        if(!be.signInCredential) throw {code:"no-credential-support"};
+        return be.signInCredential(idToken, accessToken);
+      }).catch(function(e){ authFail((e && e.code) || (e && e.message) || "native-auth-failed", e); });
+    };
+    window.onNativeAuthError = function(code){ authFail(code || "native-auth-error", null); };
     $("btnSignIn").onclick = function(){
       sync.askAuto = true; sync.authErr = "";
       syncConnect().catch(function(e){
