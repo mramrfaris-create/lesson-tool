@@ -744,10 +744,14 @@
   }
   function renderStudents(){
     var gf = $("stuGroupF"), gv = gf.value || "";
-    gf.innerHTML = "";
-    var ga = document.createElement("option"); ga.value = ""; ga.textContent = "كل المجموعات (" + state.students.length + ")"; gf.appendChild(ga);
-    groups().forEach(function(g){ var o = document.createElement("option"); o.value = g; o.textContent = g + " (" + state.students.filter(function(x){ return x.group === g; }).length + ")"; gf.appendChild(o); });
+    var gitems = [{v:"", t:"كل المجموعات (" + state.students.length + ")"}];
+    groups().forEach(function(g){ gitems.push({v:g, t:g + " (" + state.students.filter(function(x){ return x.group === g; }).length + ")"}); });
     if(gv && groups().indexOf(gv) < 0) gv = "";
+    var gsame = gf.options.length === gitems.length && gitems.every(function(x,i){ return gf.options[i].value === x.v && gf.options[i].textContent === x.t; });
+    if(!gsame){
+      gf.innerHTML = "";
+      gitems.forEach(function(x){ var o = document.createElement("option"); o.value = x.v; o.textContent = x.t; gf.appendChild(o); });
+    }
     gf.value = gv;
     $("stuCount").textContent = gv ? state.students.filter(function(x){ return x.group === gv; }).length : state.students.length;
     var q = ($("stuSearch").value || "").trim();
@@ -763,9 +767,32 @@
     rows.slice(0, 1000).forEach(function(s){
       var li = document.createElement("li");
       li.style.flexWrap = "wrap";
-      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost ed" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">رسوم</button><button class="btn ghost mv" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto;padding:8px 12px">حذف</button>';
+      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost ee" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">تعديل</button><button class="btn ghost ed" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">رسوم</button><button class="btn ghost mv" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto;padding:8px 12px">حذف</button>';
       li.querySelector("b").textContent = s.name;
       li.querySelector("span").textContent = "كود " + s.code + " • " + (s.group || "بدون مجموعة") + (s.parent ? " • ولي الأمر: " + s.parent : "") + (s.exempt ? " • معفي من المصاريف" : (Number(s.fee)>0 ? " • سعر خاص " + money(s.fee) : (feeOf(s) ? " • " + money(feeOf(s)) + " (سعر المجموعة)" : ""))) + (sibsOf(s).length ? " • إخوات: " + sibsOf(s).map(function(b){ return b.name; }).join("، ") : "");
+      li.querySelector(".ee").onclick = function(){
+        if(li.querySelector(".eebox")) return;
+        var box = document.createElement("div"); box.className = "eebox"; box.style.cssText = "flex-basis:100%;margin-top:8px;display:flex;flex-direction:column;gap:6px";
+        box.innerHTML = '<label class="small">الاسم</label><input class="eename"><label class="small">المجموعة</label><select class="eegrp"></select><label class="small">الصف</label><input class="eestage"><label class="small">اسم ولي الأمر</label><input class="eepar"><label class="small">رقم ولي الأمر</label><input class="eeph" inputmode="tel"><label class="small">رقم الطالب</label><input class="eesph" inputmode="tel"><label class="small">تاريخ البداية</label><input class="eestart" type="date"><div style="display:flex;gap:6px"><button class="btn gold eesave" type="button" style="width:auto;padding:8px 12px">حفظ</button><button class="btn ghost eeno" type="button" style="width:auto;padding:8px 12px">إغلاق</button></div>';
+        var q = function(c){ return box.querySelector(c); };
+        q(".eename").value = s.name || ""; q(".eestage").value = s.stage || ""; q(".eepar").value = s.parent || ""; q(".eeph").value = s.phone || ""; q(".eesph").value = s.sphone || ""; q(".eestart").value = s.start || "";
+        var gs = q(".eegrp"), gl = groups().slice(); if(s.group && gl.indexOf(s.group) < 0) gl.push(s.group);
+        var o0 = document.createElement("option"); o0.value = ""; o0.textContent = "بدون مجموعة"; gs.appendChild(o0);
+        gl.forEach(function(g){ var o = document.createElement("option"); o.value = g; o.textContent = g; gs.appendChild(o); });
+        gs.value = s.group || "";
+        q(".eesave").onclick = function(){
+          var nm = q(".eename").value.trim();
+          if(!nm){ toast("الاسم مطلوب", false); return; }
+          var ng = gs.value, oldg = s.group || "", stg = q(".eestage").value.trim();
+          if(ng !== oldg && stg === (s.stage || "")){ var gm = state.gmeta[ng]; if(gm && gm.stage) stg = gm.stage; }
+          s.name = nm; s.group = ng; s.stage = stg; s.parent = q(".eepar").value.trim();
+          s.phone = normPhone(q(".eeph").value) || q(".eeph").value.trim(); s.sphone = normPhone(q(".eesph").value) || q(".eesph").value.trim();
+          if(q(".eestart").value) s.start = q(".eestart").value;
+          save(); toast("تم حفظ بيانات " + nm, true);
+        };
+        q(".eeno").onclick = function(){ box.remove(); };
+        li.appendChild(box);
+      };
       li.querySelector(".ed").onclick = function(){
         if(li.querySelector(".edbox")) return;
         var box = document.createElement("div"); box.className = "edbox"; box.style.cssText = "flex-basis:100%;margin-top:8px;display:flex;flex-direction:column;gap:6px";
@@ -1020,6 +1047,8 @@ function amrCardSvg(s, showPh){
   function monthName(m){ var n=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"]; var p=m.split("-"); return n[(+p[1])-1] + " " + p[0]; }
   function fillSelect(sel, items, keep, labelFn){
     var cur = keep!=null ? keep : sel.value;
+    var same = sel.options.length === items.length && items.every(function(x,i){ return sel.options[i].value === x.v && sel.options[i].textContent === x.t; });
+    if(same){ if(items.some(function(x){ return x.v===cur; })) sel.value = cur; return; }
     sel.innerHTML = "";
     items.forEach(function(x){ var o=document.createElement("option"); o.value = x.v; o.textContent = x.t; sel.appendChild(o); });
     var has = items.some(function(x){ return x.v===cur; });
@@ -1330,7 +1359,7 @@ function amrCardSvg(s, showPh){
       li.querySelector("b").textContent = g;
       var m = state.gmeta[g];
       li.querySelector("span").textContent = studentsOfGroup(g).length + " طالب" + (m && m.fee ? " • " + money(m.fee) + " ج/شهر" : "") + (m ? " • " + schedDays(m).join("+") + " " + (m.time||"") + (m.to ? "–" + m.to : "") : " • بدون ميعاد");
-      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; $("gFee").value = m.fee||""; extraDaysSet(sd.slice(1)); } else { $("gFee").value = ""; } var fc = $("gName").closest(".card"); if(fc && fc.scrollIntoView) fc.scrollIntoView({behavior:"smooth", block:"start"}); setTimeout(function(){ try{ $("gFee").focus({preventScroll:true}); }catch(e){} }, 400); toast("عدّل الميعاد أو المصاريف فوق وبعدين دوس حفظ", true); };
+      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; $("gFee").value = m.fee||""; extraDaysSet(sd.slice(1)); } else { $("gFee").value = ""; } var fc = $("gName").closest(".card"); if(fc && fc.scrollIntoView) fc.scrollIntoView({behavior:"smooth", block:"start"}); toast("عدّل الميعاد أو المصاريف فوق وبعدين دوس حفظ", true); };
       gl.appendChild(li);
     });
   }
@@ -2421,4 +2450,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-        </html>
+      </html>
