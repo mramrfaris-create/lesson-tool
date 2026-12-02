@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تسجيل الدخول</title>
+<style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px 20px;background:#f5f7fb}button{font-size:18px;padding:14px 24px;border:0;border-radius:10px;background:#1a73e8;color:#fff}#msg{margin-top:24px;font-size:17px;line-height:1.7}.err{color:#b00020}.ok{color:#0a7a2f}</style></head>
+<body><h2>تسجيل الدخول للبرنامج</h2>
+<button id="go">تسجيل الدخول بجوجل</button>
+<div id="msg"></div>
+<script type="module">
+  import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import {getAuth, signInWithPopup, GoogleAuthProvider} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+  var CFG = {apiKey:"AIzaSyAvukHNTUOnO0cp6VhXq0jeC_pHs3fSJ-U", authDomain:"amr-lesson-tool.firebaseapp.com", projectId:"amr-lesson-tool", storageBucket:"amr-lesson-tool.firebasestorage.app", messagingSenderId:"292082503091", appId:"1:292082503091:web:51ad4e20a85396d3724fc6"};
+  var state = new URLSearchParams(location.search).get("state") || "";
+  var msg = document.getElementById("msg");
+  var auth = getAuth(initializeApp(CFG));
+  function back(url, text, cls){
+    msg.className = cls; msg.textContent = text + " ";
+    var a = document.createElement("a"); a.href = url; a.id = "back"; a.textContent = "ارجع للبرنامج";
+    a.style.cssText = "display:inline-block;margin-top:14px;padding:14px 24px;border-radius:10px;background:#0a7a2f;color:#fff;text-decoration:none;font-size:18px";
+    msg.appendChild(document.createElement("br")); msg.appendChild(a);
+    try{ location.href = url; }catch(x){}
+  }
+  document.getElementById("go").onclick = async function(){
+    msg.className = ""; msg.textContent = "...";
+    try{
+      var r = await signInWithPopup(auth, new GoogleAuthProvider());
+      var c = GoogleAuthProvider.credentialFromResult(r);
+      var id = (c && c.idToken) || "", at = (c && c.accessToken) || "";
+      if(!id && !at){ throw {code:"no-credential"}; }
+      back("com.faris.lessons://auth#id=" + encodeURIComponent(id) + "&at=" + encodeURIComponent(at) + "&state=" + encodeURIComponent(state), "تمام.", "ok");
+    }catch(e){
+      var code = (e && e.code) || (e && e.message) || "unknown";
+      back("com.faris.lessons://auth#error=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state), "فشل تسجيل الدخول. الكود: " + code, "err");
+    }
+  };
+</script></body></html>
