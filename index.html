@@ -389,6 +389,7 @@
     </div>
     <div class="card">
       <h2>المجموعات وعدد الطلاب</h2>
+      <p class="small">دوس على اسم المجموعة عشان تعدّل ميعادها وسعرها الشهري (الخانات فوق).</p>
       <ul class="list" id="grpList"></ul>
     </div>
   </section>
@@ -1329,7 +1330,7 @@ function amrCardSvg(s, showPh){
       li.querySelector("b").textContent = g;
       var m = state.gmeta[g];
       li.querySelector("span").textContent = studentsOfGroup(g).length + " طالب" + (m && m.fee ? " • " + money(m.fee) + " ج/شهر" : "") + (m ? " • " + schedDays(m).join("+") + " " + (m.time||"") + (m.to ? "–" + m.to : "") : " • بدون ميعاد");
-      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; $("gFee").value = m.fee||""; extraDaysSet(sd.slice(1)); } };
+      li.onclick = function(){ $("gName").value = g; if(m){ var sd = schedDays(m); $("gDay").value = sd[0] || m.day; $("gTime").value = m.time||""; $("gTo").value = m.to||""; $("gRoom").value = m.room||""; $("gFee").value = m.fee||""; extraDaysSet(sd.slice(1)); } else { $("gFee").value = ""; } var fc = $("gName").closest(".card"); if(fc && fc.scrollIntoView) fc.scrollIntoView({behavior:"smooth", block:"start"}); setTimeout(function(){ try{ $("gFee").focus({preventScroll:true}); }catch(e){} }, 400); toast("عدّل الميعاد أو المصاريف فوق وبعدين دوس حفظ", true); };
       gl.appendChild(li);
     });
   }
@@ -2420,4 +2421,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-          </html>
+        </html>
