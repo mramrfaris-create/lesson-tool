@@ -214,6 +214,23 @@
 
   <!-- ============ المصاريف ============ -->
   <section class="tab" id="tab-fee">
+    <div class="card" id="cashCard">
+      <h2>عهدة اليوم وقفل اليوم</h2>
+      <p class="small">بيجمع كل دفعات اليوم المختار. اكتب الكاش اللي في إيدك فعلا، والبرنامج يقولك الفرق. لما تقفل اليوم بيتسجل الرقم ومين قفله.</p>
+      <div class="row">
+        <div><label for="cashDay">اليوم</label><input id="cashDay" type="date"></div>
+        <div><label for="cashCount">الكاش الفعلي</label><input id="cashCount" inputmode="numeric" placeholder="0"></div>
+      </div>
+      <div class="stat">
+        <div><b id="cashExp">0</b><span>المفروض</span></div>
+        <div><b id="cashN">0</b><span>عدد الدفعات</span></div>
+        <div><b id="cashDiff">0</b><span>الفرق</span></div>
+      </div>
+      <input id="cashNote" placeholder="ملاحظة (اختياري)" style="margin-top:8px">
+      <p class="small" id="cashState"></p>
+      <button class="btn gold" id="btnCashClose">قفل اليوم</button>
+      <ul class="list" id="cashHist"></ul>
+    </div>
     <div class="card">
       <h2>المصاريف</h2>
       <div class="stat">
@@ -2006,6 +2023,7 @@ function amrCardSvg(s, showPh){
 
   /* ---------------- wiring ---------------- */
   function renderAll(){
+    try{ if(typeof cashRender === "function") cashRender(); }catch(e){}
     if(!renderAll.busy){ renderAll.busy = true; try{ if(autoClose()){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} if(typeof syncTouch==="function" && typeof sync!=="undefined") syncTouch(); } }finally{ renderAll.busy = false; } }
     var g = $("sessGroup").value;
     var sel = $("sessGroup");
@@ -2886,7 +2904,51 @@ function amrCardSvg(s, showPh){
       $("acEmail").value = ""; save(); acRender();
       toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
     };
-    acRender();
+    acRender(); try{ cashInit(); }catch(e){ console.error(e); }
+  }
+
+
+  /* ---------------- daily cash custody / close day ---------------- */
+  function cashMap(){ state.cfg = state.cfg || {}; if(!state.cfg.closings || typeof state.cfg.closings !== "object") state.cfg.closings = {}; return state.cfg.closings; }
+  function cashDayPays(d){ return state.payments.filter(function(p){ return p.date === d; }); }
+  function cashSum(list){ var t = 0; list.forEach(function(p){ t += Number(p.amount) || 0; }); return t; }
+  function cashRender(){
+    if(!$("cashCard")) return;
+    var inp = $("cashDay"); if(!inp.value) inp.value = todayISO();
+    var d = inp.value, pays = cashDayPays(d), exp = cashSum(pays), c = cashMap()[d];
+    $("cashExp").textContent = money(exp); $("cashN").textContent = pays.length;
+    var cnt = $("cashCount").value.trim();
+    var diff = cnt === "" ? 0 : (Number(cnt) || 0) - exp;
+    $("cashDiff").textContent = cnt === "" ? "-" : (diff > 0 ? "+" : "") + money(diff);
+    var st = $("cashState");
+    if(c){
+      var changed = Math.abs(c.expected - exp) > 0.001 || c.n !== pays.length;
+      st.textContent = "اتقفل " + auFmt(c.ts) + " بواسطة " + c.by + " — المفروض " + money(c.expected) + " والفعلي " + money(c.counted) + (changed ? " ⚠ فيه دفعات اتغيرت بعد القفل (دلوقتي " + money(exp) + ")" : "");
+      st.style.color = changed ? "#b3261e" : "";
+      $("btnCashClose").textContent = "اقفل تاني (يحدّث القفل)";
+    } else { st.textContent = "اليوم ده لسه مقفولش."; st.style.color = ""; $("btnCashClose").textContent = "قفل اليوم"; }
+    var ul = $("cashHist"); ul.innerHTML = "";
+    Object.keys(cashMap()).sort().reverse().slice(0, 15).forEach(function(k){
+      var x = cashMap()[k], li = document.createElement("li"), df = x.counted - x.expected;
+      li.textContent = k + " • المفروض " + money(x.expected) + " • الفعلي " + money(x.counted) + " • الفرق " + (df > 0 ? "+" : "") + money(df) + " • " + x.by;
+      ul.appendChild(li);
+    });
+  }
+  function cashInit(){
+    if(!$("cashCard")) return;
+    $("cashDay").onchange = cashRender; $("cashCount").oninput = cashRender;
+    $("btnCashClose").onclick = function(){
+      var d = $("cashDay").value; if(!d){ toast("اختار اليوم", false); return; }
+      var cnt = $("cashCount").value.trim(); if(cnt === "" || isNaN(Number(cnt))){ toast("اكتب الكاش الفعلي الأول", false); return; }
+      var pays = cashDayPays(d), exp = cashSum(pays), counted = Number(cnt), df = counted - exp;
+      if(cashMap()[d] && !confirm("اليوم ده مقفول قبل كده. تحدّث القفل؟")) return;
+      if(df !== 0 && !confirm("فيه فرق " + money(df) + ". تقفل اليوم برضه؟")) return;
+      cashMap()[d] = {expected:exp, counted:counted, n:pays.length, note:$("cashNote").value.trim(), ts:Date.now(), by:auWho()};
+      try{ auAdd("قفل يوم " + d + ": المفروض " + money(exp) + " الفعلي " + money(counted) + (df ? " فرق " + money(df) : "")); }catch(x){}
+      $("cashCount").value = ""; $("cashNote").value = "";
+      save(); toast("اتقفل اليوم", true);
+    };
+    cashRender();
   }
 
   /* ---------------- auto group by schedule ---------------- */
