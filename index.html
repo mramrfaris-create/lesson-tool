@@ -200,7 +200,7 @@
 
     <div class="card" id="phCard">
       <h2>فحص أرقام أولياء الأمور</h2>
-      <p class="small">بيفحص رقم كل طالب. الصيغة الصح: 11 رقم بتبدأ بـ 010 أو 011 أو 012 أو 015. الأرقام اللي مشكلتها بس مسافات أو شرطات أو +20 أو صفر ناقص بتتصلح أوتوماتيك، والباقي بتصلحه بإيدك.</p>
+      <p class="small">بيفحص رقم ولي أمر كل طالب. الصيغة الصح: 11 رقم بتبدأ بـ 010 أو 011 أو 012 أو 015. الأرقام اللي مشكلتها بس مسافات أو شرطات أو +20 أو صفر ناقص بتتصلح أوتوماتيك، والباقي بتصلحه بإيدك.</p>
       <div class="stat">
         <div><b id="phOk">0</b><span>سليم</span></div>
         <div><b id="phAuto">0</b><span>يتصلح أوتوماتيك</span></div>
@@ -513,7 +513,7 @@
       <button class="btn" id="btnTpl" style="margin-top:8px">📄 تحميل ملف فاضي</button>
       <label for="xlsFile" style="margin-top:12px">استيراد طلاب من Excel أو CSV</label>
       <input type="file" id="xlsFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-      <p class="small">أول صف عناوين. الأعمدة: كود، الاسم، الصف، المجموعة، رقم الطالب، ولي الأمر، رقم ولي الأمر، المصاريف الشهرية، تاريخ البداية. لو الكود موجود بيتحدّث الطالب، ولو فاضي بيتضاف طالب جديد. الأفضل تنزّل ملف الطلاب من هنا الأول وتعدّل عليه.</p>
+      <p class="small">أول صف عناوين. الأعمدة: كود، الاسم، الصف، المجموعة، رقم ولي الأمر (إضافي)، ولي الأمر، رقم ولي الأمر، المصاريف الشهرية، تاريخ البداية. لو الكود موجود بيتحدّث الطالب، ولو فاضي بيتضاف طالب جديد. الأفضل تنزّل ملف الطلاب من هنا الأول وتعدّل عليه.</p>
       <p class="small" id="xlsNote"></p>
       <label for="gFile" style="margin-top:12px">استيراد مجموعات ومواعيدها من Excel أو CSV</label>
       <button class="btn" id="btnGTpl">📄 تحميل ملف المجموعات الفاضي</button>
@@ -872,7 +872,7 @@
       li.querySelector(".ee").onclick = function(){
         if(li.querySelector(".eebox")) return;
         var box = document.createElement("div"); box.className = "eebox"; box.style.cssText = "flex-basis:100%;margin-top:8px;display:flex;flex-direction:column;gap:6px";
-        box.innerHTML = '<label class="small">الاسم</label><input class="eename"><label class="small">المجموعة</label><select class="eegrp"></select><label class="small">الصف</label><input class="eestage"><label class="small">اسم ولي الأمر</label><input class="eepar"><label class="small">رقم ولي الأمر</label><input class="eeph" inputmode="tel"><label class="small">رقم الطالب</label><input class="eesph" inputmode="tel"><label class="small">تاريخ البداية</label><input class="eestart" type="date"><div style="display:flex;gap:6px"><button class="btn gold eesave" type="button" style="width:auto;padding:8px 12px">حفظ</button><button class="btn ghost eeno" type="button" style="width:auto;padding:8px 12px">إغلاق</button></div>';
+        box.innerHTML = '<label class="small">الاسم</label><input class="eename"><label class="small">المجموعة</label><select class="eegrp"></select><label class="small">الصف</label><input class="eestage"><label class="small">اسم ولي الأمر</label><input class="eepar"><label class="small">رقم ولي الأمر</label><input class="eeph" inputmode="tel"><label class="small">رقم ولي الأمر (إضافي)</label><input class="eesph" inputmode="tel"><label class="small">تاريخ البداية</label><input class="eestart" type="date"><div style="display:flex;gap:6px"><button class="btn gold eesave" type="button" style="width:auto;padding:8px 12px">حفظ</button><button class="btn ghost eeno" type="button" style="width:auto;padding:8px 12px">إغلاق</button></div>';
         var q = function(c){ return box.querySelector(c); };
         q(".eename").value = s.name || ""; q(".eestage").value = s.stage || ""; q(".eepar").value = s.parent || ""; q(".eeph").value = s.phone || ""; q(".eesph").value = s.sphone || ""; q(".eestart").value = s.start || "";
         var gs = q(".eegrp"), gl = groups().slice(); if(s.group && gl.indexOf(s.group) < 0) gl.push(s.group);
@@ -1719,7 +1719,7 @@ function amrCardSvg(s, showPh){
     return out;
   }
   function exportRows(){
-    var stu = [["كود","الاسم","المجموعة","الصف","رقم الطالب","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية","المطلوب","المدفوع","المتبقي"]];
+    var stu = [["كود","الاسم","المجموعة","الصف","رقم ولي الأمر (إضافي)","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية","المطلوب","المدفوع","المتبقي"]];
     state.students.forEach(function(s){
       var need = feeOf(s) * monthsSince(s.start), got = paidFor(s.code);
       stu.push([s.code, s.name, s.group||"", s.stage||"", s.sphone||"", s.parent||"", s.phone||"", Number(s.fee)||0, s.start||"", need, got, need-got]);
@@ -1843,7 +1843,7 @@ function amrCardSvg(s, showPh){
   function normPhone(v){ var d = toEn(v).replace(/\D/g,""); if(d.length===10 && d.charAt(0)==="1") d = "0"+d; return d; }
   function importStudents(rows){
     if(!rows.length) throw new Error("الملف فاضي");
-    var H = {code:["كود","الكود","code"], name:["الاسم","اسم الطالب","name"], group:["المجموعة","group"], stage:["الصف","stage"], parent:["ولي الأمر","اسم ولي الأمر","parent"], sphone:["رقم الطالب","موبايل الطالب","رقم تليفون الطالب","تليفون الطالب","student phone"], phone:["رقم ولي الأمر","الموبايل","رقم الموبايل","phone","تليفون ولي الأمر"], fee:["المصاريف الشهرية","المصاريف","fee"], start:["تاريخ البداية","start"]};
+    var H = {code:["كود","الكود","code"], name:["الاسم","اسم الطالب","name"], group:["المجموعة","group"], stage:["الصف","stage"], parent:["ولي الأمر","اسم ولي الأمر","parent"], sphone:["رقم ولي الأمر (إضافي)","رقم الطالب","موبايل الطالب","رقم تليفون الطالب","تليفون الطالب","student phone"], phone:["رقم ولي الأمر","الموبايل","رقم الموبايل","phone","تليفون ولي الأمر"], fee:["المصاريف الشهرية","المصاريف","fee"], start:["تاريخ البداية","start"]};
     var head = rows[0].map(function(x){ return String(x).trim(); }), map = {}, found = 0;
     Object.keys(H).forEach(function(k){ for(var i=0;i<head.length;i++){ if(H[k].indexOf(head[i])>=0 || H[k].indexOf(head[i].toLowerCase())>=0){ map[k]=i; found++; break; } } });
     var body = rows.slice(1);
@@ -1926,14 +1926,14 @@ function amrCardSvg(s, showPh){
     ];
   }
   function templateSheets(){
-    var head = ["كود","الاسم","الصف","المجموعة","رقم الطالب","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية"];
+    var head = ["كود","الاسم","الصف","المجموعة","رقم ولي الأمر (إضافي)","ولي الأمر","رقم ولي الأمر","المصاريف الشهرية","تاريخ البداية"];
     var ins = [["تعليمات استخدام الملف"],
       ["1) املا شيت (الطلاب): كل طالب في صف، وابدأ من تحت صف المثال."],
       ["2) صف المثال (اسمه بيبدأ بكلمة مثال) مش بيتستورد، تقدر تمسحه أو تسيبه."],
       ["3) الاسم هو العمود الوحيد المطلوب. باقي الأعمدة اختيارية."],
       ["4) كود: سيبه فاضي للطالب الجديد وهيتدّيله كود تلقائي. لو كتبت كود طالب موجود في البرنامج، بيتحدّث بياناته."],
       ["5) المجموعة: اكتبها بنفس الاسم اللي في ملف المجموعات / البرنامج (مثال: ٢ ثانوي - السبت). الصف: سنة الطالب الدراسية (مثال: تانية ثانوي)."],
-      ["5-ب) رقم الطالب ورقم ولي الأمر: اختياريين. رسائل الواتساب بتتجهز على رقم ولي الأمر."],
+      ["5-ب) رقم ولي الأمر (إضافي) ورقم ولي الأمر: اختياريين. رسائل الواتساب بتتجهز على رقم ولي الأمر."],
       ["6) رقم ولي الأمر: لو Excel شال الصفر من الأول مش مشكلة، البرنامج بيصلحه."],
       ["7) تاريخ البداية بالشكل 2026-10-01 (سنة-شهر-يوم)."],
       ["8) متغيّرش أسماء العناوين في الصف الأول ولا ترتيبها."],
@@ -3155,7 +3155,7 @@ function amrCardSvg(s, showPh){
   function smInfo(s){
     var np = state.payments.filter(function(p){ return String(p.code) === String(s.code); }).length;
     var ns = state.sessions.filter(function(x){ return (x.present||[]).concat(x.absent||[]).map(String).indexOf(String(s.code)) >= 0; }).length;
-    return "كود " + s.code + " • " + (s.group || "بدون مجموعة") + " • " + (s.phone || "بدون رقم") + " • " + np + " دفعة • " + ns + " حصة";
+    return "كود " + s.code + " • " + (s.group || "بدون مجموعة") + " • " + (s.phone || "بدون رقم ولي أمر") + " • " + np + " دفعة • " + ns + " حصة";
   }
   function smMerge(keep, drop){
     var kc = keep.code, dc = drop.code, kcs = String(kc), dcs = String(dc), now = Date.now();
@@ -3312,4 +3312,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-                                                                 </html>
+  </html>
