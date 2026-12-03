@@ -467,20 +467,32 @@
       <p class="small" id="gNote"></p>
     </div>
     <div class="card">
-      <h2>🗑️ سلة المحذوفات وسجل الحركات</h2>
+      <h2>الحسابات والصلاحيات</h2>
+      <p class="small" style="background:#FDF0C9;color:#8A6100;border-radius:10px;padding:8px">⚠️ مرحلة تجهيز: تقدر تسجّل مساعدينك وأدوارهم هنا، لكن الصلاحيات <b>لسه مش متطبقة فعلياً</b>. أي حد يدخل بحساب جوجل المتصل بالبيانات هيشوف كل حاجة لحد ما نفعّل القفل الفعلي (محتاج موافقتك على تعديل قواعد الأمان في Firebase).</p>
+      <p class="small" id="acOwner"></p>
+      <label for="acEmail">إيميل المساعد (Gmail)</label>
+      <input id="acEmail" type="email" inputmode="email" dir="ltr" placeholder="name@gmail.com">
+      <label for="acRole">الدور</label>
+      <select id="acRole"></select>
+      <p class="small" id="acRoleDesc"></p>
+      <button class="btn gold" id="btnAcAdd">إضافة مساعد</button>
+      <ul class="list" id="acList"></ul>
+    </div>
+    <div class="card">
+      <h2>سلة المحذوفات وسجل الحركات</h2>
       <p class="small">أي طالب أو دفعة أو امتحان بتمسحه بيفضل في السلة 30 يوم وتقدر ترجّعه. السجل بيكتب مين عمل إيه وإمتى. الاتنين محفوظين على الجهاز ده بس (مش بيتبعتوا للسحابة)، ومسح بيانات المتصفح بيمسحهم.</p>
       <div class="row">
-        <div><button class="btn gold" id="btnTrashShow">🗑️ السلة (<span id="trashCount">0</span>)</button></div>
-        <div><button class="btn ghost" id="btnAuditShow">🕘 سجل الحركات</button></div>
+        <div><button class="btn gold" id="btnTrashShow">السلة (<span id="trashCount">0</span>)</button></div>
+        <div><button class="btn ghost" id="btnAuditShow">سجل الحركات</button></div>
       </div>
       <div id="trashBox" style="display:none;margin-top:8px"><ul class="list" id="trashList"></ul></div>
       <div id="auditBox" style="display:none;margin-top:8px"><button class="btn ghost" id="btnAuditCsv">⬇️ تنزيل السجل (CSV)</button><ul class="list" id="auditList"></ul></div>
     </div>
     <div class="card">
-      <h2>💾 نسخ احتياطي تلقائي يومي</h2>
+      <h2>نسخ احتياطي تلقائي يومي</h2>
       <p class="small" id="bkStatus"></p>
       <p class="small">النسخ محفوظة على الجهاز ده نفسه (مش على السحابة). لو مسحت بيانات التطبيق أو الجهاز ضاع معاها، فنزّل نسخة JSON وحطها على جوجل درايف كل فترة.</p>
-      <button class="btn gold" id="btnBkNow">💾 خد نسخة دلوقتي</button>
+      <button class="btn gold" id="btnBkNow">خد نسخة دلوقتي</button>
       <ul class="list" id="bkList"></ul>
     </div>
     <div class="card">
@@ -2835,6 +2847,48 @@ function amrCardSvg(s, showPh){
     document.addEventListener("visibilitychange", function(){ if(!document.hidden) bkDaily().catch(function(){}); });
   }
 
+  /* ---------------- v31: accounts & roles screen (NOT enforced yet) ---------------- */
+  var ROLES = {
+    cash:{n:"أمين خزينة", d:"تحصيل ومصاريف ودفعات فقط. مش بيشوف الامتحانات ولا بيعدّل طلاب."},
+    att:{n:"حضور فقط", d:"تسجيل الحضور والمسح بالكاميرا بس."},
+    admin:{n:"مساعد إداري كامل", d:"طلاب وحضور ودفعات ورسائل وامتحانات، من غير حذف ولا إعدادات."},
+    view:{n:"مشاهدة فقط", d:"يشوف البيانات من غير أي تعديل."}
+  };
+  function acList(){ state.cfg = state.cfg || {}; if(!Array.isArray(state.cfg.assistants)) state.cfg.assistants = []; return state.cfg.assistants; }
+  function acRender(){
+    var ul = $("acList"); if(!ul) return;
+    var me = (typeof sync !== "undefined" && sync.user && sync.user.email) ? sync.user.email : "الأستاذ عمرو (المالك)";
+    $("acOwner").textContent = "المالك: " + me + " — كل الصلاحيات";
+    ul.innerHTML = "";
+    var l = acList();
+    if(!l.length){ var e = document.createElement("li"); e.className = "small"; e.textContent = "لسه مفيش مساعدين مضافين."; ul.appendChild(e); }
+    l.forEach(function(a, i){
+      var li = document.createElement("li"); li.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee";
+      var left = document.createElement("div"); left.style.flex = "1";
+      var r = ROLES[a.role] || {n:a.role, d:""};
+      left.innerHTML = "<b style='direction:ltr;unicode-bidi:plaintext'>" + auEsc(a.email) + "</b><br><span class='small'>" + auEsc(r.n) + " • " + auEsc(r.d) + "</span>";
+      var b = document.createElement("button"); b.type = "button"; b.className = "btn ghost"; b.style.cssText = "width:auto;padding:8px 12px"; b.textContent = "شيل";
+      b.onclick = function(){ if(!confirm("تشيل " + a.email + " من المساعدين؟")) return; l.splice(i, 1); try{ auAdd("شال مساعد: " + a.email); }catch(x){} save(); acRender(); };
+      li.appendChild(left); li.appendChild(b); ul.appendChild(li);
+    });
+  }
+  function wireAccounts(){
+    var sel = $("acRole"); sel.innerHTML = "";
+    Object.keys(ROLES).forEach(function(k){ var o = document.createElement("option"); o.value = k; o.textContent = ROLES[k].n; sel.appendChild(o); });
+    sel.onchange = function(){ $("acRoleDesc").textContent = ROLES[sel.value].d; }; sel.onchange();
+    $("btnAcAdd").onclick = function(){
+      var em = $("acEmail").value.trim().toLowerCase();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ toast("اكتب إيميل صحيح (Gmail)", false); return; }
+      var l = acList();
+      if(l.some(function(a){ return a.email === em; })){ toast("الإيميل ده مضاف قبل كده", false); return; }
+      l.push({email:em, role:sel.value, added:todayISO()});
+      try{ auAdd("أضاف مساعد: " + em + " (" + ROLES[sel.value].n + ")"); }catch(x){}
+      $("acEmail").value = ""; save(); acRender();
+      toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
+    };
+    acRender();
+  }
+
   /* ---------------- auto group by schedule ---------------- */
   var AUTOGRP_KEY = "amr_autogrp_manual", GRACE = 15;
   function hm(t){ if(!t) return null; var a = String(t).split(":"), n = (+a[0])*60 + (+a[1]||0); return isNaN(n) ? null : n; }
@@ -2896,6 +2950,7 @@ function amrCardSvg(s, showPh){
   wireV9();
   wireAudit();
   wireBackups();
+  wireAccounts();
   syncWire();
   wireV3();
   wireV7();
