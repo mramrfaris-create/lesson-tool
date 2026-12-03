@@ -1063,10 +1063,16 @@ function amrCardSvg(s, showPh){
       var li = document.createElement("li"), lb = document.createElement("label"), cb = document.createElement("input");
       cb.type = "checkbox"; cb.checked = isSel; cb.style.width = "auto"; cb.style.marginLeft = "8px";
       cb.onchange = function(){ var a = qsGet(), i = a.indexOf(c); if(cb.checked && i < 0) a.push(c); if(!cb.checked && i >= 0) a.splice(i, 1); qsSet(a); renderQr(); };
-      lb.appendChild(cb); lb.appendChild(document.createTextNode(s.name + " • كود " + s.code + (s.group ? " • " + s.group : "")));
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(s.name + " • كود " + s.code + (s.group ? " • " + s.group : "") + (s.createdAt ? " • اتضاف " + auFmt(s.createdAt).slice(0, 10) : "")));
       li.appendChild(lb); ul.appendChild(li);
     });
     if(shown > 80){ var m = document.createElement("li"); m.textContent = "…فيه " + (shown - 80) + " كمان، ضيّق البحث."; ul.appendChild(m); }
+  }
+  /* newest first: students with a saved createdAt (added from v37 on) rank above the rest;
+     the rest follow their position in the list (new students are pushed to the end). */
+  function qsRecent(n){
+    return state.students.map(function(s, i){ return {s:s, t:Number(s.createdAt) || 0, i:i}; })
+      .sort(function(a, b){ return (b.t - a.t) || (b.i - a.i); }).slice(0, n).map(function(x){ return x.s; });
   }
   function qsInit(){
     if(!$("qsBox")) return;
@@ -1080,8 +1086,9 @@ function amrCardSvg(s, showPh){
       qsSet(a); renderQr();
     };
     $("qsNew").onclick = function(){
-      var a = qsGet(); state.students.slice().sort(function(x, y){ return Number(y.code) - Number(x.code); }).slice(0, 10).forEach(function(s){ var c = String(s.code); if(a.indexOf(c) < 0) a.push(c); });
-      qsSet(a); renderQr();
+      var pick = qsRecent(10).map(function(s){ return String(s.code); });
+      qsSet(pick); qsOnlySel = true; renderQr();
+      toast("اخترت آخر " + pick.length + " اتضافوا. راجعهم تحت.", true);
     };
   }
   function renderQr(){
@@ -1861,7 +1868,7 @@ function amrCardSvg(s, showPh){
       } else {
         var nc = c && !byCode(c) ? c : code++;
         while(byCode(nc)) nc = code++;
-        state.students.push({code:nc, name:name, group:rec.group, stage:rec.stage, parent:rec.parent, phone:rec.phone, sphone:rec.sphone, fee:rec.fee, start:rec.start || todayISO()});
+        state.students.push({code:nc, name:name, group:rec.group, stage:rec.stage, parent:rec.parent, phone:rec.phone, sphone:rec.sphone, fee:rec.fee, start:rec.start || todayISO(), createdAt:Date.now()});
         added++;
       }
     });
@@ -2195,7 +2202,7 @@ function amrCardSvg(s, showPh){
     state.students.push({
       code: code, name: name, group: $("fGroup").value.trim(), stage: $("fStage").value.trim(),
       parent: $("fParent").value.trim(), phone: $("fPhone").value.trim(),
-      fee: Number($("fFee").value)||0, start: $("fStart").value || todayISO()
+      fee: Number($("fFee").value)||0, start: $("fStart").value || todayISO(), createdAt: Date.now()
     });
     $("fName").value=""; $("fCode").value=""; $("fParent").value=""; $("fPhone").value=""; $("fFee").value="";
     save();
@@ -2212,7 +2219,7 @@ function amrCardSvg(s, showPh){
       state.students.push({
         code: code++, name: parts[0], group: parts[1] || "", stage: parts[2] || "",
         parent: parts[3] ? "" : "", phone: parts[3] || "",
-        fee: Number(parts[4])||0, start: todayISO()
+        fee: Number(parts[4])||0, start: todayISO(), createdAt: Date.now()
       });
       added++;
     });
@@ -3305,4 +3312,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-  </html>
+                                                                 </html>
