@@ -477,6 +477,13 @@
       <div id="auditBox" style="display:none;margin-top:8px"><button class="btn ghost" id="btnAuditCsv">⬇️ تنزيل السجل (CSV)</button><ul class="list" id="auditList"></ul></div>
     </div>
     <div class="card">
+      <h2>💾 نسخ احتياطي تلقائي يومي</h2>
+      <p class="small" id="bkStatus"></p>
+      <p class="small">النسخ محفوظة على الجهاز ده نفسه (مش على السحابة). لو مسحت بيانات التطبيق أو الجهاز ضاع معاها، فنزّل نسخة JSON وحطها على جوجل درايف كل فترة.</p>
+      <button class="btn gold" id="btnBkNow">💾 خد نسخة دلوقتي</button>
+      <ul class="list" id="bkList"></ul>
+    </div>
+    <div class="card">
       <h2>النسخ الاحتياطي</h2>
       <p class="small">كل البيانات محفوظة على الموبايل نفسه. اعمل نسخة احتياطية كل فترة، أو ابعتها لي على واتساب عشان أضمّها للشيت.</p>
       <button class="btn" id="btnExport">⬇️ تنزيل نسخة (JSON)</button>
@@ -2145,6 +2152,7 @@ function amrCardSvg(s, showPh){
       try{
         var s = JSON.parse(r.result);
         if(!s.students) throw new Error("ملف غير صالح");
+        try{ bkMake("pre", "قبل استرجاع ملف JSON"); }catch(e){}
         state = norm({students:s.students, sessions:s.sessions||[], payments:s.payments||[], exams:s.exams||[], gmeta:s.gmeta||{}, tpl:s.tpl||{}, sent:s.sent||{}, cfg:s.cfg||{}});
         syncDetach();
         save();
@@ -2173,6 +2181,7 @@ function amrCardSvg(s, showPh){
     ok.onclick = function(){
       if(inp.value.trim() !== "مسح") return;
       if(!confirm(kind === "stu" ? "آخر تأكيد: مسح " + nS + " طالب ومدفوعاتهم؟" : "آخر تأكيد: مسح " + nG + " مجموعة؟")) return;
+      try{ bkMake("pre", "قبل المسح"); }catch(e){}
       try{ auditFullTrash(kind === "stu" ? "مسح كل الطلاب (" + nS + " طالب بكل مدفوعاتهم وحضورهم)" : "مسح كل المجموعات (" + nG + " مجموعة)"); }catch(e){}
       if(kind === "stu"){
         state.students = []; state.payments = []; state.sessions = []; state.sent = {};
@@ -2714,6 +2723,118 @@ function amrCardSvg(s, showPh){
     auRender();
   }
 
+  /* ---------------- v30: automatic daily backups (IndexedDB, on-device) ---------------- */
+  var BKDB = "amr_backups_v1", BKST = "b", BKAUTO = 14, BKOTHER = 10;
+  function bkOpen(){
+    return new Promise(function(ok, no){
+      if(!window.indexedDB){ no(new Error("no-idb")); return; }
+      var rq = indexedDB.open(BKDB, 1);
+      rq.onupgradeneeded = function(){ rq.result.createObjectStore(BKST, {keyPath:"id"}); };
+      rq.onsuccess = function(){ ok(rq.result); };
+      rq.onerror = function(){ no(rq.error || new Error("idb-error")); };
+    });
+  }
+  function bkAll(){
+    return bkOpen().then(function(db){
+      return new Promise(function(ok, no){
+        var rq = db.transaction(BKST, "readonly").objectStore(BKST).getAll();
+        rq.onsuccess = function(){ db.close(); ok((rq.result || []).sort(function(a,b){ return b.ts - a.ts; })); };
+        rq.onerror = function(){ db.close(); no(rq.error); };
+      });
+    });
+  }
+  function bkPut(rec){
+    return bkOpen().then(function(db){
+      return new Promise(function(ok, no){
+        var tx = db.transaction(BKST, "readwrite");
+        tx.objectStore(BKST).put(rec);
+        tx.oncomplete = function(){ db.close(); ok(); };
+        tx.onerror = function(){ db.close(); no(tx.error); };
+        tx.onabort = function(){ db.close(); no(tx.error || new Error("abort")); };
+      });
+    });
+  }
+  function bkDel(ids){
+    if(!ids.length) return Promise.resolve();
+    return bkOpen().then(function(db){
+      return new Promise(function(ok){
+        var tx = db.transaction(BKST, "readwrite"), os = tx.objectStore(BKST);
+        ids.forEach(function(i){ os.delete(i); });
+        tx.oncomplete = function(){ db.close(); ok(); }; tx.onerror = function(){ db.close(); ok(); };
+      });
+    });
+  }
+  function bkPrune(){
+    return bkAll().then(function(all){
+      var a = all.filter(function(r){ return r.kind === "auto"; }), o = all.filter(function(r){ return r.kind !== "auto"; });
+      var del = a.slice(BKAUTO).concat(o.slice(BKOTHER)).map(function(r){ return r.id; });
+      return bkDel(del);
+    });
+  }
+  function bkMake(kind, label){
+    if(!state.students.length && !state.payments.length && !state.sessions.length && !state.exams.length) return Promise.resolve(null);
+    var card = null; try{ card = localStorage.getItem(CARD_KEY); }catch(e){}
+    var json = JSON.stringify({state:state, card:card});
+    var now = new Date(), id = kind === "auto" ? "auto-" + todayISO() : kind + "-" + now.getTime();
+    var rec = {id:id, kind:kind, label:label || "", ts:now.getTime(), day:todayISO(), students:state.students.length, payments:state.payments.length, sessions:state.sessions.length, json:json};
+    return bkPut(rec).then(function(){ return bkPrune(); }).then(function(){ return rec; });
+  }
+  function bkDaily(){
+    var day = todayISO();
+    return bkAll().then(function(all){
+      if(all.some(function(r){ return r.id === "auto-" + day; })) return null;
+      return bkMake("auto", "نسخة يومية تلقائية");
+    }).then(function(r){ if(r) bkRender(); return r; });
+  }
+  function bkKind(r){ return r.kind === "auto" ? "تلقائية" : r.kind === "manual" ? "يدوية" : "قبل استرجاع"; }
+  function bkDownload(r){
+    var st = JSON.parse(r.json).state;
+    download("lesson-backup-" + r.day + "-" + (r.kind === "auto" ? "auto" : r.kind) + ".json", JSON.stringify(st, null, 2), "application/json");
+  }
+  function bkRestore(r){
+    var d = JSON.parse(r.json), s = d.state;
+    if(!s || !s.students){ toast("النسخة دي تالفة ومش هقدر أسترجعها", false); return; }
+    bkMake("pre", "قبل الاسترجاع من نسخة " + r.day).then(function(){
+      state = norm({students:s.students, sessions:s.sessions||[], payments:s.payments||[], exams:s.exams||[], gmeta:s.gmeta||{}, tpl:s.tpl||{}, sent:s.sent||{}, cfg:s.cfg||{}});
+      if(d.card){ try{ localStorage.setItem(CARD_KEY, d.card); loadCardCfg(); }catch(e){} }
+      syncDetach();
+      save();
+      try{ auditRebase(); auAdd("استرجع نسخة احتياطية بتاريخ " + r.day + " (" + r.students + " طالب)"); auStore(AUK, AU.log); }catch(e){}
+      toast("اترجّعت نسخة " + r.day + " (" + r.students + " طالب). النسخة اللي كانت عندك اتحفظت قبلها.", true);
+      bkRender();
+    }, function(){ toast("مقدرتش أحفظ نسخة أمان قبل الاسترجاع، فمسترجعتش.", false); });
+  }
+  function bkRender(){
+    var ul = $("bkList"), note = $("bkStatus"); if(!ul) return;
+    bkAll().then(function(all){
+      ul.innerHTML = "";
+      var lastAuto = all.filter(function(r){ return r.kind === "auto"; })[0];
+      note.textContent = lastAuto ? "آخر نسخة تلقائية: " + lastAuto.day + " (" + lastAuto.students + " طالب). بتتاخد لوحدها أول ما تفتح البرنامج كل يوم، وبنحتفظ بآخر " + BKAUTO + " يوم." : "لسه مفيش نسخة تلقائية. هتتاخد أول ما تفتح البرنامج ومعاك بيانات.";
+      if(!all.length){ var e = document.createElement("li"); e.className = "small"; e.textContent = "مفيش نسخ محفوظة لسه."; ul.appendChild(e); }
+      all.slice(0, 24).forEach(function(r){
+        var li = document.createElement("li");
+        li.style.cssText = "display:flex;gap:6px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;flex-wrap:wrap";
+        var left = document.createElement("div"); left.style.flex = "1";
+        left.innerHTML = "<b>" + auEsc(r.day) + " • " + auEsc(bkKind(r)) + "</b><br><span class='small'>" + auEsc(auFmt(r.ts)) + " • " + r.students + " طالب، " + r.payments + " دفعة • " + Math.round(r.json.length/1024) + " ك.ب</span>";
+        var b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn ghost"; b1.style.cssText = "width:auto;padding:8px 10px"; b1.textContent = "تنزيل";
+        b1.onclick = function(){ bkDownload(r); };
+        var b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn gold"; b2.style.cssText = "width:auto;padding:8px 10px"; b2.textContent = "استرجاع";
+        b2.onclick = function(){ if(confirm("هترجّع نسخة " + r.day + " (" + r.students + " طالب) مكان البيانات الحالية. هتتاخد نسخة من الحالي الأول. تكمل؟")) bkRestore(r); };
+        li.appendChild(left); li.appendChild(b1); li.appendChild(b2); ul.appendChild(li);
+      });
+    }, function(){
+      ul.innerHTML = ""; note.textContent = "المتصفح ده مش بيدعم حفظ النسخ التلقائية. نزّل نسخة JSON بإيدك.";
+    });
+  }
+  function wireBackups(){
+    $("btnBkNow").onclick = function(){
+      bkMake("manual", "نسخة يدوية").then(function(r){ toast(r ? "اتحفظت نسخة (" + r.students + " طالب)" : "مفيش بيانات تتحفظ", !!r); bkRender(); }, function(){ toast("مقدرتش أحفظ النسخة (المساحة أو المتصفح).", false); });
+    };
+    bkRender();
+    setTimeout(function(){ bkDaily().catch(function(){}); }, 4000);
+    document.addEventListener("visibilitychange", function(){ if(!document.hidden) bkDaily().catch(function(){}); });
+  }
+
   /* ---------------- auto group by schedule ---------------- */
   var AUTOGRP_KEY = "amr_autogrp_manual", GRACE = 15;
   function hm(t){ if(!t) return null; var a = String(t).split(":"), n = (+a[0])*60 + (+a[1]||0); return isNaN(n) ? null : n; }
@@ -2774,6 +2895,7 @@ function amrCardSvg(s, showPh){
   wireV2();
   wireV9();
   wireAudit();
+  wireBackups();
   syncWire();
   wireV3();
   wireV7();
