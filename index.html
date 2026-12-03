@@ -104,7 +104,21 @@
   .tt{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
   .tt:last-child{border-bottom:0}
   .tt .d{width:64px;font-weight:700;color:var(--navy)}
+  .sheet{width:100%;border-collapse:collapse;font-size:12px}
+  .sheet th,.sheet td{border:1px solid #B9C3D2;padding:4px 3px;text-align:center}
+  .sheet th{background:#EEF2F8;color:var(--navy);font-weight:700}
+  .sheet td.nm{text-align:right;font-weight:700;white-space:nowrap}
+  .sheet td.p{color:var(--green);font-weight:700}
+  .sheet td.a{color:var(--red);font-weight:700}
+  .sheetWrap{overflow-x:auto}
   @media print{
+    body.printatt main > section{display:none !important}
+    body.printatt #tab-att{display:block !important}
+    body.printatt #tab-att .card{display:none !important}
+    body.printatt #tab-att #attSheetCard{display:block !important;border:0;padding:0;box-shadow:none}
+    body.printatt .sheet{font-size:10pt}
+    body.printatt .sheet th,body.printatt .sheet td{border:0.3mm solid #333;padding:2mm 1mm}
+    body.printatt .sheet th{background:#eee !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{background:#fff;padding:0}
     header,nav,.noprint,#toast{display:none !important}
     main{max-width:none;padding:0}
@@ -132,6 +146,16 @@
 <main>
   <!-- ============ الحضور ============ -->
   <section class="tab on" id="tab-att">
+    <div class="card" id="attSheetCard">
+      <h2 class="noprint">ورقة الحضور للطباعة</h2>
+      <p class="small noprint">اختار الشهر والمجموعة، واطبع ورقة فيها كل طالب وكل حصة في الشهر: ✓ حاضر، ✗ غايب، والفاضي معناه الحصة ما اتسجلتش ليه.</p>
+      <div class="row noprint">
+        <div><label for="shMonth">الشهر</label><input id="shMonth" type="month"></div>
+        <div><label for="shGroup">المجموعة</label><select id="shGroup"></select></div>
+      </div>
+      <button class="btn gold noprint" id="btnSheet" type="button" style="margin-top:8px">🖨️ اطبع ورقة الحضور</button>
+      <div id="shOut" style="margin-top:10px"></div>
+    </div>
     <div class="card noprint" id="raBanner" style="display:none;background:#FDF0C9"><span id="raText"></span> <button class="btn gold" id="btnRaOpen" style="margin-top:8px">جهّز الرسائل</button></div>
     <div class="card noprint">
       <h2>حصة جديدة</h2>
@@ -350,6 +374,16 @@
       <div class="row">
         <div><label for="qrGroup">المجموعة</label><select id="qrGroup"></select></div>
         <div><label>&nbsp;</label><button class="btn" id="btnPrint">🖨️ طباعة الكروت</button></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label for="cardSize">مقاس الكارت</label>
+          <select id="cardSize">
+            <option value="90x55">90 × 55 مم (الحالي)</option>
+            <option value="85x54">85 × 54 مم (زي كارت بنكي)</option>
+            <option value="70x45">70 × 45 مم (صغير)</option>
+            <option value="100x60">100 × 60 مم (كبير)</option>
+          </select>
+        </div>
       </div>
       <p class="small">اطبع الكروت، قصّها، وادّي كل طالب كرته. الكارت بيشتغل مع الكاميرا بدون إنترنت.</p>
       <div id="qsBox" style="display:none">
@@ -2300,6 +2334,8 @@ function amrCardSvg(s, showPh){
     try{ if(typeof phRender === "function") phRender(); }catch(e){}
     try{ if(typeof cashRender === "function") cashRender(); }catch(e){}
     try{ if(typeof dueRender === "function") dueRender(); }catch(e){}
+    try{ if(typeof cardSizeApply === "function") cardSizeApply(); }catch(e){}
+    try{ if(typeof sheetRender === "function" && $("attSheetCard")) sheetRender(); }catch(e){}
     if(!renderAll.busy){ renderAll.busy = true; try{ if(autoClose()){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} if(typeof syncTouch==="function" && typeof sync!=="undefined") syncTouch(); } }finally{ renderAll.busy = false; } }
     var g = $("sessGroup").value;
     var sel = $("sessGroup");
@@ -3184,7 +3220,7 @@ function amrCardSvg(s, showPh){
       $("acEmail").value = ""; save(); acRender();
       toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
     };
-    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); } try{ hwInit(); }catch(e){ console.error(e); } try{ dueInit(); }catch(e){ console.error(e); } try{ msgStripInit(); }catch(e){ console.error(e); }
+    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); } try{ hwInit(); }catch(e){ console.error(e); } try{ dueInit(); }catch(e){ console.error(e); } try{ cardInit(); }catch(e){ console.error(e); } try{ msgStripInit(); }catch(e){ console.error(e); }
   }
 
 
@@ -3455,6 +3491,66 @@ function amrCardSvg(s, showPh){
       delete hwGet()[id]; save();
     };
     hwRender();
+  }
+
+  /* ---------------- card sizes + printable attendance sheet ---------------- */
+  var CARD_SIZES = {"90x55":[90,55], "85x54":[85,54], "70x45":[70,45], "100x60":[100,60]};
+  function cardSizeGet(){ state.cfg = state.cfg || {}; var k = state.cfg.cardSize; return CARD_SIZES[k] ? k : "90x55"; }
+  function cardSizeApply(){
+    var k = cardSizeGet(), d = CARD_SIZES[k], w = d[0], h = d[1];
+    var st = document.getElementById("cardSizeStyle");
+    if(!st){ st = document.createElement("style"); st.id = "cardSizeStyle"; document.head.appendChild(st); }
+    st.textContent = "@media print{.qrcards{grid-template-columns:repeat(2," + w + "mm) !important;gap:0 !important;justify-content:center !important}"
+      + ".qrcard{width:" + w + "mm !important;height:" + h + "mm !important}"
+      + ".qrcard svg{width:" + w + "mm !important;height:" + h + "mm !important}}";
+    if($("cardSize")) $("cardSize").value = k;
+  }
+  function sheetSessions(g, m){
+    return state.sessions.filter(function(x){ return x.group === g && String(x.date||"").slice(0,7) === m && !x.cancelled && ((x.present||[]).length + (x.absent||[]).length) > 0; })
+      .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+  }
+  function sheetRender(){
+    if(!$("attSheetCard")) return;
+    fillSelect($("shGroup"), groupItems(null), null);
+    if(!$("shMonth").value) $("shMonth").value = monNow();
+    var g = $("shGroup").value, m = $("shMonth").value || monNow(), out = $("shOut");
+    out.innerHTML = "";
+    if(!g){ out.innerHTML = '<p class="small">مفيش مجموعات لسه.</p>'; return; }
+    var ss = sheetSessions(g, m);
+    var list = studentsOfGroup(g);
+    if(!list.length){ out.innerHTML = '<p class="small">مفيش طلبة في المجموعة دي.</p>'; return; }
+    var h = '<div class="sheetWrap"><table class="sheet"><thead><tr><th>الطالب</th>';
+    ss.forEach(function(x){ h += "<th>" + String(x.date||"").slice(8,10) + "</th>"; });
+    h += "<th>حضر</th><th>غاب</th></tr></thead><tbody>";
+    list.forEach(function(st){
+      var c = String(st.code), pr = 0, ab = 0, row = "";
+      ss.forEach(function(x){
+        var isP = (x.present||[]).map(String).indexOf(c) >= 0, isA = (x.absent||[]).map(String).indexOf(c) >= 0;
+        if(isP){ pr++; row += '<td class="p">✓</td>'; } else if(isA){ ab++; row += '<td class="a">✗</td>'; } else row += "<td></td>";
+      });
+      h += '<tr><td class="nm">' + st.name + '</td>' + row + "<td>" + pr + "</td><td>" + ab + "</td></tr>";
+    });
+    h += "</tbody></table></div>";
+    h += '<p class="small">' + g + " • " + monthName(m) + " • " + ss.length + " حصة مسجلة • " + list.length + " طالب • اتطبع في " + todayISO() + "</p>";
+    if(!ss.length) h = '<p class="small">مفيش حصص مسجلة في الشهر ده للمجموعة دي. سجّل حضور الأول.</p>' + h;
+    out.innerHTML = h;
+  }
+  function sheetPrint(){
+    sheetRender();
+    document.body.classList.add("printatt");
+    var done = function(){ document.body.classList.remove("printatt"); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    setTimeout(function(){ try{ window.print(); }catch(e){ document.body.classList.remove("printatt"); } }, 120);
+  }
+  function cardInit(){
+    cardSizeApply();
+    if($("cardSize")) $("cardSize").onchange = function(){ state.cfg = state.cfg || {}; state.cfg.cardSize = CARD_SIZES[this.value] ? this.value : "90x55"; cardSizeApply(); save(); toast("اتحفظ مقاس الكارت", true); };
+    if($("attSheetCard")){
+      $("shMonth").onchange = sheetRender;
+      $("shGroup").onchange = sheetRender;
+      $("btnSheet").onclick = sheetPrint;
+      sheetRender();
+    }
   }
 
   /* ---------------- monthly dues + subscriptions ---------------- */
