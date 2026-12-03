@@ -467,6 +467,16 @@
       <p class="small" id="gNote"></p>
     </div>
     <div class="card">
+      <h2>🗑️ سلة المحذوفات وسجل الحركات</h2>
+      <p class="small">أي طالب أو دفعة أو امتحان بتمسحه بيفضل في السلة 30 يوم وتقدر ترجّعه. السجل بيكتب مين عمل إيه وإمتى. الاتنين محفوظين على الجهاز ده بس (مش بيتبعتوا للسحابة)، ومسح بيانات المتصفح بيمسحهم.</p>
+      <div class="row">
+        <div><button class="btn gold" id="btnTrashShow">🗑️ السلة (<span id="trashCount">0</span>)</button></div>
+        <div><button class="btn ghost" id="btnAuditShow">🕘 سجل الحركات</button></div>
+      </div>
+      <div id="trashBox" style="display:none;margin-top:8px"><ul class="list" id="trashList"></ul></div>
+      <div id="auditBox" style="display:none;margin-top:8px"><button class="btn ghost" id="btnAuditCsv">⬇️ تنزيل السجل (CSV)</button><ul class="list" id="auditList"></ul></div>
+    </div>
+    <div class="card">
       <h2>النسخ الاحتياطي</h2>
       <p class="small">كل البيانات محفوظة على الموبايل نفسه. اعمل نسخة احتياطية كل فترة، أو ابعتها لي على واتساب عشان أضمّها للشيت.</p>
       <button class="btn" id="btnExport">⬇️ تنزيل نسخة (JSON)</button>
@@ -544,6 +554,7 @@
   }
   function norm(s){ s.sessions=s.sessions||[]; s.payments=s.payments||[]; s.exams=s.exams||[]; s.gmeta=s.gmeta||{}; s.tpl=s.tpl||{}; s.sent=s.sent||{}; s.cfg=s.cfg||{}; return s; }
   function save(){
+    try{ if(typeof auditDiff === "function") auditDiff(); }catch(e){}
     try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ toast("مش قادر أحفظ على الجهاز: " + e.message, false); }
     renderAll();
     if(typeof syncTouch === "function" && typeof sync !== "undefined") syncTouch();
@@ -2162,6 +2173,7 @@ function amrCardSvg(s, showPh){
     ok.onclick = function(){
       if(inp.value.trim() !== "مسح") return;
       if(!confirm(kind === "stu" ? "آخر تأكيد: مسح " + nS + " طالب ومدفوعاتهم؟" : "آخر تأكيد: مسح " + nG + " مجموعة؟")) return;
+      try{ auditFullTrash(kind === "stu" ? "مسح كل الطلاب (" + nS + " طالب بكل مدفوعاتهم وحضورهم)" : "مسح كل المجموعات (" + nG + " مجموعة)"); }catch(e){}
       if(kind === "stu"){
         state.students = []; state.payments = []; state.sessions = []; state.sent = {};
         state.exams.forEach(function(e){ e.scores = {}; });
@@ -2177,6 +2189,7 @@ function amrCardSvg(s, showPh){
   $("btnWipeGrp").onclick = function(){ openWipe("grp"); };
   $("btnWipe").onclick = function(){
     if(!confirm("هتمسح كل الطلاب والحصص والدفعات من الموبايل." + (sync.cfg.auto ? " المزامنة شغالة فالبيانات هترجع من السحابة." : "") + " متأكد؟")) return;
+    try{ auditFullTrash("مسح كل بيانات الجهاز"); }catch(e){}
     state = norm({students:[], sessions:[], payments:[]});
     syncReset();
     save();
@@ -2254,6 +2267,7 @@ function amrCardSvg(s, showPh){
   }
   function persistLocal(){
     try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+    try{ if(typeof auditRebase === "function") auditRebase(); }catch(e){}
     renderAll();
   }
   /* remote -> local. force=true ignores timestamps (manual download). */
@@ -2542,6 +2556,164 @@ function amrCardSvg(s, showPh){
   }
 
 
+  /* ---------------- v29: audit log + trash (device-local, additive) ---------------- */
+  var AUK = "amr_audit_v1", TRK = "amr_trash_v1", AUMAX = 3000, TRDAYS = 30, TRCHARS = 2400000;
+  var AU = {ready:false, prev:null, restoring:false, bulk:false, log:null, trash:null};
+  function auLoad(k){ try{ var a = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+  function auStore(k, a){
+    try{ localStorage.setItem(k, JSON.stringify(a)); return true; }catch(e){ return false; }
+  }
+  function auEsc(t){ return String(t==null?"":t).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function auWho(){ return (typeof sync !== "undefined" && sync.user && sync.user.email) ? sync.user.email : "الجهاز ده"; }
+  function auInit(){
+    if(AU.ready) return;
+    AU.log = auLoad(AUK); AU.trash = auLoad(TRK);
+    auPurge();
+    AU.prev = auSnap(); AU.ready = true;
+  }
+  function auPurge(){
+    var lim = Date.now() - TRDAYS*86400000;
+    AU.trash = AU.trash.filter(function(t){ return t.ts >= lim; });
+  }
+  function auSnap(){
+    try{ ensurePids(); }catch(e){}
+    var o = {s:{}, p:{}, x:{}, g:{}};
+    state.students.forEach(function(x){ o.s[x.code] = JSON.stringify(x); });
+    state.payments.forEach(function(x){ o.p[x.pid || [x.date,x.month,x.code,x.amount,x.note||""].join("|")] = JSON.stringify(x); });
+    state.exams.forEach(function(x){ o.x[x.id] = {t:x.title, j:JSON.stringify([x.title,x.date,x.group,x.max]), raw:x}; });
+    Object.keys(state.gmeta || {}).forEach(function(g){ o.g[g] = JSON.stringify(state.gmeta[g]); });
+    return o;
+  }
+  function auAdd(msg){
+    AU.log.push({ts:Date.now(), who:auWho(), m:msg});
+    if(AU.log.length > AUMAX) AU.log = AU.log.slice(AU.log.length - AUMAX);
+  }
+  function auTrash(type, label, data){
+    AU.trash.push({tid:Date.now().toString(36) + Math.random().toString(36).slice(2,6), ts:Date.now(), type:type, label:label, data:data});
+    var tot = 0, i;
+    for(i = AU.trash.length - 1; i >= 0; i--){ tot += JSON.stringify(AU.trash[i]).length; if(tot > TRCHARS){ AU.trash = AU.trash.slice(i + 1); break; } }
+  }
+  function auNameOf(code){ var s = byCode(code); return s ? s.name : ("كود " + code); }
+  function auPayLabel(p, who){ return money(p.amount) + " جنيه لـ " + (who || auNameOf(p.code)) + (p.month ? " (" + p.month + ")" : ""); }
+  function auditDiff(){
+    if(!AU.ready){ try{ auInit(); }catch(e){} return; }
+    var cur = auSnap(), pv = AU.prev, add = AU.restoring ? "استرجع" : "أضاف", k, changed = false;
+    var bulk = AU.bulk; AU.bulk = false;
+    var ad = [], rm = [], ch = [];
+    for(k in cur.s){ if(!(k in pv.s)) ad.push(JSON.parse(cur.s[k])); else if(cur.s[k] !== pv.s[k]) ch.push([JSON.parse(pv.s[k]), JSON.parse(cur.s[k])]); }
+    for(k in pv.s){ if(!(k in cur.s)) rm.push(JSON.parse(pv.s[k])); }
+    if(ad.length > 8) auAdd(add + " " + ad.length + " طالب (استيراد أو دفعة واحدة)"); else ad.forEach(function(s){ auAdd(add + " طالب: " + s.name + " (كود " + s.code + ")"); });
+    if(ch.length > 8) auAdd("عدّل بيانات " + ch.length + " طالب دفعة واحدة"); else ch.forEach(function(c){
+      if(c[0].group !== c[1].group) auAdd("نقل " + c[1].name + " من «" + (c[0].group || "بدون مجموعة") + "» إلى «" + (c[1].group || "بدون مجموعة") + "»");
+      else auAdd("عدّل بيانات " + c[1].name + " (كود " + c[1].code + ")");
+    });
+    if(rm.length){
+      if(rm.length > 8 || bulk) auAdd("اتمسح " + rm.length + " طالب" + (bulk ? " (نسخة كاملة في السلة)" : ""));
+      else rm.forEach(function(s){ auAdd("حذف طالب: " + s.name + " (كود " + s.code + ")"); });
+      if(!bulk) { if(rm.length > 8) auTrash("students", rm.length + " طالب", {students:rm}); else rm.forEach(function(s){ auTrash("student", s.name + " (كود " + s.code + ")", s); }); }
+    }
+    var pa = [], pr = [];
+    for(k in cur.p){ if(!(k in pv.p)) pa.push(JSON.parse(cur.p[k])); }
+    for(k in pv.p){ if(!(k in cur.p)) pr.push(JSON.parse(pv.p[k])); }
+    if(pa.length > 8) auAdd(add + " " + pa.length + " دفعة دفعة واحدة"); else pa.forEach(function(p){ auAdd(add + " دفعة " + auPayLabel(p)); });
+    if(pr.length){
+      var nm = {}; try{ for(k in pv.s){ var ps = JSON.parse(pv.s[k]); nm[ps.code] = ps.name; } }catch(e){}
+      if(pr.length > 8 || bulk) auAdd("اتمسح " + pr.length + " دفعة");
+      else pr.forEach(function(p){ auAdd("ألغى دفعة " + auPayLabel(p, nm[p.code])); });
+      if(!bulk){ if(pr.length > 8) auTrash("payments", pr.length + " دفعة", {payments:pr}); else pr.forEach(function(p){ auTrash("payment", "دفعة " + auPayLabel(p, nm[p.code]), p); }); }
+    }
+    for(k in cur.x){ if(!(k in pv.x)) auAdd(add + " امتحان: " + cur.x[k].t); else if(cur.x[k].j !== pv.x[k].j) auAdd("عدّل امتحان: " + cur.x[k].t); }
+    for(k in pv.x){ if(!(k in cur.x)){ auAdd("حذف امتحان: " + pv.x[k].t); if(!bulk) auTrash("exam", "امتحان " + pv.x[k].t, pv.x[k].raw); } }
+    for(k in cur.g){ if(!(k in pv.g)) auAdd(add + " مجموعة: " + k); else if(cur.g[k] !== pv.g[k]) auAdd("عدّل مواعيد/بيانات مجموعة: " + k); }
+    var gr = 0; for(k in pv.g){ if(!(k in cur.g)) gr++; }
+    if(gr){ for(k in pv.g){ if(!(k in cur.g)) if(gr <= 8) auAdd("حذف مجموعة: " + k); } if(gr > 8) auAdd("اتمسح " + gr + " مجموعة"); }
+    AU.prev = cur; AU.restoring = false;
+    auPurge();
+    auStore(AUK, AU.log); auStore(TRK, AU.trash);
+  }
+  function auditRebase(){ if(!AU.ready){ try{ auInit(); }catch(e){} return; } AU.prev = auSnap(); }
+  /* full snapshot before a bulk wipe, so the whole thing can be restored */
+  function auditFullTrash(label){
+    if(!AU.ready) auInit();
+    auTrash("all", label, {students:state.students, payments:state.payments, sessions:state.sessions, exams:state.exams, gmeta:state.gmeta});
+    AU.bulk = true;
+    if(!auStore(TRK, AU.trash)) toast("تحذير: مفيش مساحة كفاية على الجهاز لحفظ نسخة السلة", false);
+  }
+  function auFmt(ts){
+    var d = new Date(ts), p = function(n){ return ("0" + n).slice(-2); };
+    return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function auRestore(tid){
+    var t = null, i; for(i = 0; i < AU.trash.length; i++) if(AU.trash[i].tid === tid){ t = AU.trash[i]; break; }
+    if(!t) return;
+    var d = t.data, n = 0, skipped = 0;
+    function hasPay(p){ return state.payments.some(function(x){ return (p.pid && x.pid === p.pid) || (!p.pid && x.date === p.date && x.code === p.code && x.amount === p.amount && x.month === p.month); }); }
+    if(t.type === "student"){ if(byCode(d.code)){ toast("فيه طالب تاني بنفس الكود " + d.code + ". مش هقدر أرجّعه من غير ما أمسحه.", false); return; } state.students.push(d); n = 1; }
+    else if(t.type === "students"){ d.students.forEach(function(s){ if(byCode(s.code)) skipped++; else { state.students.push(s); n++; } }); }
+    else if(t.type === "payment"){ if(hasPay(d)){ skipped = 1; } else { state.payments.push(d); n = 1; } }
+    else if(t.type === "payments"){ d.payments.forEach(function(p){ if(hasPay(p)) skipped++; else { state.payments.push(p); n++; } }); }
+    else if(t.type === "exam"){ if(examById(d.id)){ skipped = 1; } else { state.exams.push(d); n = 1; } }
+    else if(t.type === "all"){
+      (d.students || []).forEach(function(s){ var ex = byCode(s.code); if(!ex){ state.students.push(s); n++; } else if(!ex.group && s.group){ ex.group = s.group; n++; } });
+      (d.payments || []).forEach(function(p){ if(!hasPay(p)){ state.payments.push(p); n++; } });
+      (d.sessions || []).forEach(function(s){ if(!state.sessions.some(function(x){ return x.key === s.key; })){ state.sessions.push(s); n++; } });
+      (d.exams || []).forEach(function(e){
+        var ex = examById(e.id);
+        if(!ex){ state.exams.push(e); n++; }
+        else { Object.keys(e.scores || {}).forEach(function(c){ if(!(c in ex.scores)){ ex.scores[c] = e.scores[c]; n++; } }); }
+      });
+      Object.keys(d.gmeta || {}).forEach(function(g){ if(!state.gmeta[g]){ state.gmeta[g] = d.gmeta[g]; n++; } });
+    }
+    if(!n){ toast("مفيش حاجة تتسترجع. الموجود عندك بالفعل هو هو.", false); return; }
+    AU.trash.splice(i, 1);
+    AU.restoring = true;
+    save();
+    auAdd("استرجع من السلة: " + t.label);
+    auStore(AUK, AU.log); auStore(TRK, AU.trash);
+    toast("اترجّع: " + t.label + (skipped ? " (وتخطّيت " + skipped + " موجود بالفعل)" : ""), true);
+    auRender();
+  }
+  function auRender(){
+    if(!AU.ready) auInit();
+    var tl = $("trashList"), al = $("auditList");
+    if(!tl || !al) return;
+    auPurge();
+    $("trashCount").textContent = AU.trash.length;
+    tl.innerHTML = "";
+    if(!AU.trash.length){ var e0 = document.createElement("li"); e0.className = "small"; e0.textContent = "السلة فاضية."; tl.appendChild(e0); }
+    AU.trash.slice().reverse().slice(0, 100).forEach(function(t){
+      var li = document.createElement("li");
+      li.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee";
+      var left = document.createElement("div"); left.style.flex = "1";
+      var days = Math.max(0, TRDAYS - Math.floor((Date.now() - t.ts) / 86400000));
+      left.innerHTML = "<b>" + auEsc(t.label) + "</b><br><span class='small'>اتحذف " + auEsc(auFmt(t.ts)) + " • هيتمسح نهائيًا بعد " + days + " يوم</span>";
+      var b = document.createElement("button"); b.type = "button"; b.className = "btn gold"; b.style.cssText = "width:auto;padding:8px 12px"; b.textContent = "استرجاع";
+      b.onclick = function(){ if(confirm("ترجّع «" + t.label + "»؟")) auRestore(t.tid); };
+      li.appendChild(left); li.appendChild(b); tl.appendChild(li);
+    });
+    al.innerHTML = "";
+    if(!AU.log.length){ var e1 = document.createElement("li"); e1.className = "small"; e1.textContent = "لسه مفيش حركات متسجلة على الجهاز ده."; al.appendChild(e1); }
+    AU.log.slice().reverse().slice(0, 150).forEach(function(r){
+      var li = document.createElement("li"); li.style.cssText = "padding:6px 0;border-bottom:1px solid #eee";
+      li.innerHTML = auEsc(r.m) + "<br><span class='small'>" + auEsc(auFmt(r.ts)) + " • " + auEsc(r.who) + "</span>";
+      al.appendChild(li);
+    });
+  }
+  function auCsv(){
+    var rows = [["التاريخ","المستخدم","الحركة"]].concat(AU.log.slice().reverse().map(function(r){ return [auFmt(r.ts), r.who, r.m]; }));
+    var csv = "\uFEFF" + rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
+    var url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+    var a = document.createElement("a"); a.href = url; a.download = "سجل-الحركات-" + todayISO() + ".csv"; document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+  }
+  function wireAudit(){
+    auInit();
+    $("btnTrashShow").onclick = function(){ var b = $("trashBox"); b.style.display = b.style.display === "none" ? "block" : "none"; auRender(); };
+    $("btnAuditShow").onclick = function(){ var b = $("auditBox"); b.style.display = b.style.display === "none" ? "block" : "none"; auRender(); };
+    $("btnAuditCsv").onclick = auCsv;
+    auRender();
+  }
+
   /* ---------------- auto group by schedule ---------------- */
   var AUTOGRP_KEY = "amr_autogrp_manual", GRACE = 15;
   function hm(t){ if(!t) return null; var a = String(t).split(":"), n = (+a[0])*60 + (+a[1]||0); return isNaN(n) ? null : n; }
@@ -2601,6 +2773,7 @@ function amrCardSvg(s, showPh){
   setInterval(autoGroupTick, 20000);
   wireV2();
   wireV9();
+  wireAudit();
   syncWire();
   wireV3();
   wireV7();
