@@ -95,6 +95,9 @@
   .msgrow .acts{display:flex;gap:8px}
   .msgrow .acts a,.msgrow .acts button{flex:1;text-align:center;text-decoration:none;border-radius:10px;padding:10px;font-weight:700;border:0;cursor:pointer;font-size:14px}
   .wa{background:#25D366;color:#073B1B}.cp{background:#EDF0F5;color:var(--navy)}
+  .rowact{flex:0 0 auto;border:0;border-radius:999px;padding:9px 16px;font-weight:700;font-size:13px;cursor:pointer;background:var(--navy);color:#fff}
+  .rowact.gold{background:var(--gold);color:#231a00}
+  .rowact.lite{background:#EDF0F5;color:var(--navy)}
   .score{width:84px !important;text-align:center}
   .bar{height:8px;background:#EDF0F5;border-radius:6px;overflow:hidden;margin-top:4px}
   .bar i{display:block;height:100%;background:var(--mid)}
@@ -428,6 +431,7 @@
       </div>
       <p class="small" id="msgNextNote"></p>
       <div id="msgList"></div>
+      <button class="btn ghost" id="btnMsgUndoAll" type="button" style="display:none;margin-top:8px">رجّع كله كأنه مش متبعت</button>
     </div>
   </section>
 
@@ -1465,10 +1469,20 @@ function amrCardSvg(s, showPh){
         sb.title = "دوس هنا بس لو بعتّها فعلا من واتساب";
         sb.onclick = function(){ msgSent(row.key, row.s.name); };
         acts.appendChild(sb);
+      } else {
+        var ub = document.createElement("button"); ub.className="cp"; ub.type="button"; ub.textContent="رجّع";
+        ub.title = "لو اتعلمت اتبعتت بالغلط، دوس هنا ترجع كأنها مش متبعتة";
+        ub.onclick = function(){ msgUnsend(row.key, row.s.name); };
+        acts.appendChild(ub);
       }
       box.appendChild(div);
     });
     msgQueue = queue;
+    msgSentKeys = r.rows.slice(0,300).filter(function(x){ return !!state.sent[x.key]; }).map(function(x){ return x.key; });
+    if($("btnMsgUndoAll")){
+      $("btnMsgUndoAll").style.display = msgSentKeys.length ? "" : "none";
+      $("btnMsgUndoAll").textContent = "رجّع " + msgSentKeys.length + " رسالة كأنها مش متبعتة";
+    }
     $("btnMsgNext").style.display = queue.length ? "" : "none";
     var openN = queue.filter(function(x){ return !!op[x.key]; }).length;
     $("msgNextNote").textContent = queue.length
@@ -1476,7 +1490,12 @@ function amrCardSvg(s, showPh){
       : "مفيش رسائل مستنية.";
     msgStrip();
   }
-  var msgQueue = [], msgLast = {key:"", name:""};
+  var msgQueue = [], msgLast = {key:"", name:""}, msgSentKeys = [];
+  function msgUnsend(key, name){
+    delete state.sent[key]; msgSave();
+    try{ auAdd("رجّع رسالة كأنها مش متبعتة: " + (name || "")); }catch(e){}
+    renderMsg(); toast("بقت مش متبعتة تاني", true);
+  }
   function openedMap(){ state.opened = state.opened || {}; return state.opened; }
   function msgSave(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
   function msgStrip(){
@@ -1511,6 +1530,13 @@ function amrCardSvg(s, showPh){
   function msgStripInit(){
     if($("btnMsgSent")) $("btnMsgSent").onclick = function(){ if(msgLast.key) msgSent(msgLast.key, msgLast.name); else toast("افتح رسالة الأول", false); };
     if($("btnMsgSkip")) $("btnMsgSkip").onclick = msgSkip;
+    if($("btnMsgUndoAll")) $("btnMsgUndoAll").onclick = function(){
+      var keys = msgSentKeys.slice(); if(!keys.length) return;
+      if(!confirm("هيرجع " + keys.length + " رسالة كأنها مش متبعتة. تمام؟")) return;
+      keys.forEach(function(k){ delete state.sent[k]; });
+      msgSave(); try{ auAdd("رجّع " + keys.length + " رسالة كأنها مش متبعتة"); }catch(e){}
+      renderMsg(); toast("رجعت " + keys.length + " رسالة", true);
+    };
   }
   function openMsg(type, opt){
     document.querySelector('nav button[data-tab="msg"]').click();
@@ -3474,7 +3500,7 @@ function amrCardSvg(s, showPh){
       li.querySelector("b").textContent = s.name;
       li.querySelector("span").textContent = "كود " + s.code + " • " + money(fee) + " • دفع " + money(paid) + (left > 0 ? " • باقي " + money(left) : "");
       li.querySelector(".pill").textContent = left <= 0 ? "دفع" : (paid > 0 ? "دفع جزء" : "مادفعش");
-      var b = document.createElement("button"); b.className = "cp"; b.type = "button"; b.textContent = "تحصيل";
+      var b = document.createElement("button"); b.className = "rowact gold"; b.type = "button"; b.textContent = "تحصيل";
       b.onclick = function(ev){ ev.stopPropagation(); dueCollect(s, m, left > 0 ? left : fee); };
       li.appendChild(b);
       ul.appendChild(li);
@@ -3501,7 +3527,7 @@ function amrCardSvg(s, showPh){
       li.querySelector("b").textContent = s.name;
       li.querySelector("span").textContent = (c.coveredTo ? "مدفوع لحد " + monthName(c.coveredTo) : "مفيش ولا شهر مدفوع") + " • ناقص " + monthName(c.nextDue || now);
       li.querySelector(".pill").textContent = label;
-      var b = document.createElement("button"); b.className = "cp"; b.type = "button"; b.textContent = "تجديد";
+      var b = document.createElement("button"); b.className = "rowact lite"; b.type = "button"; b.textContent = "تجديد";
       b.onclick = function(ev){
         ev.stopPropagation();
         dueCollect(s, c.nextDue || (String(s.start||"").slice(0,7) || now), c.fee);
