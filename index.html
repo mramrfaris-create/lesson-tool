@@ -368,6 +368,7 @@
       <select id="msgType">
         <option value="absence">غياب</option>
         <option value="repabs">غياب متكرر (ورا بعض)</option>
+        <option value="hw">واجب (ماسلّمش / ناقص)</option>
         <option value="fees">تذكير بالمصاريف</option>
         <option value="exam">نتيجة امتحان</option>
         <option value="general">رسالة عامة</option>
@@ -376,6 +377,7 @@
         <div><label for="msgDate">تاريخ الحصة</label><input type="date" id="msgDate"></div>
         <div><label for="msgGroup">المجموعة</label><select id="msgGroup"></select></div>
       </div>
+      <div id="msgRowH" style="display:none"><label for="msgHw">الواجب</label><select id="msgHw"></select></div>
       <div id="msgRowR" style="display:none"><label for="msgN">عدد حصص الغياب ورا بعض (على الأقل)</label><input id="msgN" type="number" min="1" max="10" value="2"></div>
       <div id="msgRowE" style="display:none"><label for="msgExam">الامتحان</label><select id="msgExam"></select></div>
       <label for="msgTpl">نص الرسالة (تقدر تعدّله)</label>
@@ -454,6 +456,27 @@
 
   <!-- ============ الامتحانات ============ -->
   <section class="tab" id="tab-exam">
+    <div class="card" id="hwCard">
+      <h2>الواجب</h2>
+      <p class="small">سجّل واجب لمجموعة، وبعدين علّم كل طالب: سلّم / ناقص / ماسلّمش. دوس على حالة الطالب عشان تغيّرها. الواجبات بتتحفظ مع باقي بياناتك.</p>
+      <div class="row">
+        <div><label for="hwGroup">المجموعة</label><select id="hwGroup"></select></div>
+        <div><label for="hwDate">التاريخ</label><input id="hwDate" type="date"></div>
+      </div>
+      <label for="hwTitle">الواجب</label>
+      <input id="hwTitle" placeholder="مثال: تمارين ص 45">
+      <button class="btn gold" id="btnHwAdd" type="button" style="margin-top:8px">إضافة واجب</button>
+      <label for="hwPick" style="margin-top:10px">الواجبات</label>
+      <select id="hwPick"></select>
+      <p class="small" id="hwSum"></p>
+      <div class="row">
+        <button class="btn ghost" id="btnHwAll" type="button">الكل سلّم</button>
+        <button class="btn ghost" id="btnHwMsg" type="button">رسالة للي ماسلّمش</button>
+      </div>
+      <ul class="list" id="hwList"></ul>
+      <button class="btn ghost" id="btnHwDel" type="button" style="margin-top:8px">امسح الواجب ده</button>
+    </div>
+
     <div class="card">
       <h2>امتحان جديد</h2>
       <label for="xTitle">اسم الامتحان</label>
@@ -1222,6 +1245,7 @@ function amrCardSvg(s, showPh){
     fees: "السلام عليكم يا {parent}، تذكير بسيط بمصاريف {student}. المتبقي لحد دلوقتي {amount} جنيه. شكراً لتعاون حضرتك. {teacher}",
     exam: "السلام عليكم يا {parent}، نتيجة {student} في {exam}: {score} من {max}. {teacher}",
     repabs: "السلام عليكم يا {parent}، {student} غايب {count} حصص ورا بعض، آخرهم {date}. حبينا نطمّن على حضرتك ونعرف لو في ظرف. {teacher}",
+    hw: "السلام عليكم يا {parent}، {student} لسه ماسلّمش واجب ({hw}) بتاريخ {date}. ياريت يراجعه ويسلّمه في الحصة الجاية. {teacher}",
     general: "السلام عليكم يا {parent}، بخصوص {student}: اكتب رسالتك هنا. {teacher}"
   };
   var VARS = {
@@ -1229,6 +1253,7 @@ function amrCardSvg(s, showPh){
     fees: "المتغيرات: {student} {parent} {amount} {group} {teacher}",
     exam: "المتغيرات: {student} {parent} {exam} {score} {max} {group} {teacher}",
     repabs: "المتغيرات: {student} {parent} {count} {date} {group} {teacher}",
+    hw: "المتغيرات: {student} {parent} {hw} {date} {group} {teacher}",
     general: "المتغيرات: {student} {parent} {group} {teacher}"
   };
   function tplFor(t){ return state.tpl[t] || TPL[t]; }
@@ -1298,6 +1323,16 @@ function amrCardSvg(s, showPh){
       raList(n).forEach(function(x){ out.push({s:x.s, key:"rep|" + x.s.code + "|" + x.last + "|" + x.n, vars:{count:x.n, date:x.last, group:x.s.group||""}}); });
       return {rows:out, hint:"طلاب غايبين " + n + " حصص أو أكتر ورا بعض في مجموعتهم (الحصص المتسجلة بس). لو غاب حصة جديدة بتتبعت رسالة جديدة."};
     }
+    if(type==="hw"){
+      var h = hwGet()[$("msgHw").value];
+      if(!h) return {rows:[], hint:"سجّل واجب الأول من تبويب الامتحانات."};
+      Object.keys(h.st || {}).forEach(function(c){
+        if(h.st[c] === "d") return;
+        var s = byCode(isNaN(+c) ? c : +c); if(!s) return;
+        out.push({s:s, key:"hw|" + h.id + "|" + c + "|" + h.st[c], vars:{hw:h.title, date:h.date, group:h.group}});
+      });
+      return {rows:out, hint:"الطلبة اللي معلّم عليهم ناقص أو ماسلّمش في الواجب ده. اللي لسه ما اتعلّمش مش بيظهر."};
+    }
     if(type==="fees"){
       var m = monthNow();
       state.students.map(function(s){ return {s:s, due:balanceOf(s)}; }).filter(function(x){ return x.due>0; })
@@ -1325,6 +1360,8 @@ function amrCardSvg(s, showPh){
     $("msgRowA").style.display = (type==="absence"||type==="general") ? "flex" : "none";
     $("msgRowE").style.display = type==="exam" ? "block" : "none";
     $("msgRowR").style.display = type==="repabs" ? "block" : "none";
+    $("msgRowH").style.display = type==="hw" ? "block" : "none";
+    if(type === "hw") fillSelect($("msgHw"), hwItems(), null);
     $("msgDate").parentNode.style.display = type==="absence" ? "block" : "none";
     fillSelect($("msgGroup"), groupItems(type==="absence" ? "كل المجموعات" : null), null);
     fillSelect($("msgExam"), state.exams.slice().reverse().map(function(e){ return {v:e.id, t:e.title+" — "+e.group}; }), null);
@@ -2132,6 +2169,7 @@ function amrCardSvg(s, showPh){
 
   /* ---------------- wiring ---------------- */
   function renderAll(){
+    try{ if(typeof hwRender === "function") hwRender(); }catch(e){}
     try{ if(typeof raRender === "function") raRender(); }catch(e){}
     try{ if(typeof smRender === "function") smRender(); }catch(e){}
     try{ if(typeof phRender === "function") phRender(); }catch(e){}
@@ -3019,7 +3057,7 @@ function amrCardSvg(s, showPh){
       $("acEmail").value = ""; save(); acRender();
       toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
     };
-    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); }
+    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); } try{ hwInit(); }catch(e){ console.error(e); }
   }
 
 
@@ -3237,6 +3275,61 @@ function amrCardSvg(s, showPh){
     raRender();
   }
 
+
+  /* ---------------- homework ---------------- */
+  function hwGet(){ state.cfg = state.cfg || {}; if(!state.cfg.hw || typeof state.cfg.hw !== "object") state.cfg.hw = {}; return state.cfg.hw; }
+  function hwItems(){
+    return Object.keys(hwGet()).map(function(k){ return hwGet()[k]; }).sort(function(a, b){ return a.date < b.date ? 1 : (a.date > b.date ? -1 : (b.ts - a.ts)); }).slice(0, 40)
+      .map(function(h){ return {v:h.id, t:h.date + " • " + h.group + " • " + h.title}; });
+  }
+  var HWL = {d:"سلّم", p:"ناقص", n:"ماسلّمش"};
+  function hwRender(){
+    if(!$("hwCard")) return;
+    fillSelect($("hwGroup"), groupItems(null), null);
+    if(!$("hwDate").value) $("hwDate").value = todayISO();
+    var items = hwItems(); fillSelect($("hwPick"), items, null);
+    var h = hwGet()[$("hwPick").value];
+    var ul = $("hwList"); ul.innerHTML = "";
+    $("btnHwAll").disabled = $("btnHwMsg").disabled = $("btnHwDel").disabled = !h;
+    if(!h){ $("hwSum").textContent = items.length ? "" : "مفيش واجبات متسجلة لسه."; return; }
+    var st = h.st = h.st || {}, cnt = {d:0, p:0, n:0, u:0}, list = studentsOfGroup(h.group);
+    list.forEach(function(s){ var v = st[String(s.code)]; cnt[v || "u"]++; });
+    $("hwSum").textContent = "سلّم " + cnt.d + " • ناقص " + cnt.p + " • ماسلّمش " + cnt.n + " • لسه ما اتعلّمش " + cnt.u;
+    list.forEach(function(s){
+      var c = String(s.code), v = st[c], li = document.createElement("li");
+      li.innerHTML = '<div class="who"><b></b><span></span></div><span class="pill ' + (v === "d" ? "p" : (v ? "a" : "n")) + '"></span>';
+      li.querySelector("b").textContent = s.name; li.querySelector("span").textContent = "كود " + s.code;
+      li.querySelector(".pill").textContent = v ? HWL[v] : "لسه";
+      li.onclick = function(){ var nx = !v ? "d" : (v === "d" ? "p" : (v === "p" ? "n" : "")); if(nx) st[c] = nx; else delete st[c]; save(); };
+      ul.appendChild(li);
+    });
+    if(!list.length) ul.innerHTML = '<li><span class="small">مفيش طلبة في المجموعة دي.</span></li>';
+  }
+  function hwInit(){
+    if(!$("hwCard")) return;
+    $("hwPick").onchange = hwRender;
+    $("btnHwAdd").onclick = function(){
+      var g = $("hwGroup").value, t = $("hwTitle").value.trim(), d = $("hwDate").value || todayISO();
+      if(!g){ toast("اختار المجموعة", false); return; }
+      if(!t){ toast("اكتب الواجب", false); return; }
+      var id = "h" + Date.now().toString(36);
+      hwGet()[id] = {id:id, group:g, date:d, title:t, ts:Date.now(), st:{}};
+      try{ auAdd("واجب جديد: " + t + " (" + g + ")"); }catch(e){}
+      $("hwTitle").value = ""; save(); $("hwPick").value = id; hwRender(); toast("اتسجل الواجب", true);
+    };
+    $("btnHwAll").onclick = function(){
+      var h = hwGet()[$("hwPick").value]; if(!h) return;
+      studentsOfGroup(h.group).forEach(function(s){ h.st[String(s.code)] = "d"; }); save();
+    };
+    $("btnHwMsg").onclick = function(){ var id = $("hwPick").value; if(!id) return; openMsg("hw"); $("msgHw").value = id; renderMsg(); };
+    $("btnHwDel").onclick = function(){
+      var id = $("hwPick").value, h = hwGet()[id]; if(!h || !confirm("تمسح الواجب «" + h.title + "»؟")) return;
+      try{ auAdd("مسح واجب: " + h.title + " (" + h.group + ")"); }catch(e){}
+      delete hwGet()[id]; save();
+    };
+    hwRender();
+  }
+
   /* ---------------- auto group by schedule ---------------- */
   var AUTOGRP_KEY = "amr_autogrp_manual", GRACE = 15;
   function hm(t){ if(!t) return null; var a = String(t).split(":"), n = (+a[0])*60 + (+a[1]||0); return isNaN(n) ? null : n; }
@@ -3312,4 +3405,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-  </html>
+          </html>
