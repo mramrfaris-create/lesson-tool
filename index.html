@@ -500,7 +500,7 @@
 </nav>
 
 <script src="qrcode.js"></script>
-<script>(function(){var t="";for(var i=1;i<=3;i++){var x=new XMLHttpRequest();x.open("GET","jsqr"+i+".txt",false);x.send();t+=x.responseText;}var e=document.createElement("script");e.text=t;document.head.appendChild(e);})();</script>
+<script>(function(){var files=["jsqr1.txt","jsqr2.txt","jsqr3.txt"],parts=[],i=0;window.__jsqrState="loading";function next(){if(i>=files.length){var e=document.createElement("script");e.text=parts.join("");document.head.appendChild(e);window.__jsqrState=(typeof jsQR==="function")?"ok":"error";return;}var x=new XMLHttpRequest();x.open("GET",files[i],true);x.onload=function(){if((x.status>=200&&x.status<300)||x.status===0){parts.push(x.responseText);i++;next();}else{window.__jsqrState="error";}};x.onerror=function(){window.__jsqrState="error";};x.send();}next();})();</script>
 <script>
 (function(){
   "use strict";
@@ -992,6 +992,11 @@ function amrCardSvg(s, showPh){
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       $("camNote").style.display = "block";
       toast("المتصفح ده مش بيدعم الكاميرا. افتح الملف في Chrome.", false);
+      return;
+    }
+    if(typeof jsQR !== "function"){
+      $("camNote").style.display = "block";
+      toast(window.__jsqrState === "loading" ? "الماسح لسه بيحمّل، استنى لحظة وجرّب تاني" : "الماسح محتاج إنترنت أول مرة يتحمّل. افتح التطبيق بالنت مرة وبعدين هيبقى شغال بدون نت.", false);
       return;
     }
     navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}, width:{ideal:1280}, height:{ideal:960}}, audio:false})
@@ -2609,4 +2614,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-           </html>
+  </html>
