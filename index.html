@@ -327,6 +327,20 @@
         <div><label>&nbsp;</label><button class="btn" id="btnPrint">🖨️ طباعة الكروت</button></div>
       </div>
       <p class="small">اطبع الكروت، قصّها، وادّي كل طالب كرته. الكارت بيشتغل مع الكاميرا بدون إنترنت.</p>
+      <div id="qsBox" style="display:none">
+        <input id="qsSearch" placeholder="دور بالاسم أو الكود" style="margin-bottom:8px">
+        <div class="row">
+          <button class="btn ghost" id="qsAllShown" type="button">اختار كل الظاهر</button>
+          <button class="btn ghost" id="qsNew" type="button">آخر 10 اتضافوا</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn ghost" id="qsOnly" type="button">اعرض المختارين بس</button>
+          <button class="btn ghost" id="qsClear" type="button">امسح الاختيار</button>
+        </div>
+        <p class="small" id="qsCount"></p>
+        <ul class="list" id="qsList" style="max-height:320px;overflow:auto"></ul>
+        <p class="small">الاختيار بيفضل محفوظ على الجهاز ده لحد ما تمسحه، فتقدر تطبع على دفعات.</p>
+      </div>
     </div>
     <div class="card noprint">
       <h2>بيانات الكارت</h2>
@@ -1027,9 +1041,55 @@ function amrCardSvg(s, showPh){
     if(typeof syncTouch === "function" && typeof sync !== "undefined") syncTouch();
     renderQr();
   }
+  var QSKEY = "amr_cardsel_v1", qsOnlySel = false;
+  function qsGet(){ try{ var a = JSON.parse(localStorage.getItem(QSKEY) || "[]"); return Array.isArray(a) ? a.map(String) : []; }catch(e){ return []; } }
+  function qsSet(a){ try{ localStorage.setItem(QSKEY, JSON.stringify(a)); }catch(e){} }
+  function qsRender(){
+    var box = $("qsBox"); if(!box) return;
+    var on = $("qrGroup").value === "__sel__";
+    box.style.display = on ? "" : "none";
+    if(!on) return;
+    var sel = qsGet(), have = {}; state.students.forEach(function(s){ have[String(s.code)] = 1; });
+    sel = sel.filter(function(c){ return have[c]; });
+    var q = smNorm($("qsSearch").value), ul = $("qsList"), shown = 0;
+    $("qsCount").textContent = "مختار " + sel.length + " طالب من " + state.students.length + (qsOnlySel ? " (بيعرض المختارين بس)" : "");
+    $("qsOnly").textContent = qsOnlySel ? "اعرض الكل" : "اعرض المختارين بس";
+    ul.innerHTML = "";
+    state.students.slice().sort(function(a, b){ return (Number(a.code) - Number(b.code)) || 0; }).forEach(function(s){
+      var c = String(s.code), isSel = sel.indexOf(c) >= 0;
+      if(qsOnlySel && !isSel) return;
+      if(q && smNorm(s.name).indexOf(q) < 0 && c !== q.trim() && toEn(s.code).indexOf(toEn(q)) < 0) return;
+      if(shown++ >= 80) return;
+      var li = document.createElement("li"), lb = document.createElement("label"), cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = isSel; cb.style.width = "auto"; cb.style.marginLeft = "8px";
+      cb.onchange = function(){ var a = qsGet(), i = a.indexOf(c); if(cb.checked && i < 0) a.push(c); if(!cb.checked && i >= 0) a.splice(i, 1); qsSet(a); renderQr(); };
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(s.name + " • كود " + s.code + (s.group ? " • " + s.group : "")));
+      li.appendChild(lb); ul.appendChild(li);
+    });
+    if(shown > 80){ var m = document.createElement("li"); m.textContent = "…فيه " + (shown - 80) + " كمان، ضيّق البحث."; ul.appendChild(m); }
+  }
+  function qsInit(){
+    if(!$("qsBox")) return;
+    $("qsSearch").oninput = qsRender;
+    $("qsOnly").onclick = function(){ qsOnlySel = !qsOnlySel; qsRender(); };
+    $("qsClear").onclick = function(){ qsSet([]); renderQr(); };
+    $("qsAllShown").onclick = function(){
+      var a = qsGet(); [].forEach.call($("qsList").querySelectorAll("input"), function(cb){ cb.checked = true; });
+      var q = smNorm($("qsSearch").value);
+      state.students.forEach(function(s){ var c = String(s.code); if(qsOnlySel && a.indexOf(c) < 0) return; if(q && smNorm(s.name).indexOf(q) < 0 && toEn(s.code).indexOf(toEn(q)) < 0) return; if(a.indexOf(c) < 0) a.push(c); });
+      qsSet(a); renderQr();
+    };
+    $("qsNew").onclick = function(){
+      var a = qsGet(); state.students.slice().sort(function(x, y){ return Number(y.code) - Number(x.code); }).slice(0, 10).forEach(function(s){ var c = String(s.code); if(a.indexOf(c) < 0) a.push(c); });
+      qsSet(a); renderQr();
+    };
+  }
   function renderQr(){
     var g = $("qrGroup").value;
-    var list = g === "__all__" ? state.students : studentsOfGroup(g);
+    try{ qsRender(); }catch(e){}
+    var list;
+    if(g === "__sel__"){ var sl = qsGet(); list = state.students.filter(function(s){ return sl.indexOf(String(s.code)) >= 0; }); }
+    else list = g === "__all__" ? state.students : studentsOfGroup(g);
     var box = $("qrCards");
     box.innerHTML = "";
     list.forEach(function(s){
@@ -2080,9 +2140,9 @@ function amrCardSvg(s, showPh){
     if(keep && groups().indexOf(keep) >= 0) sel.value = keep;
     var qsel = $("qrGroup");
     var keepQ = qsel.value;
-    qsel.innerHTML = '<option value="__all__">كل الطلاب</option>';
+    qsel.innerHTML = '<option value="__all__">كل الطلاب</option><option value="__sel__">طلبة محددين (اختار بالاسم)</option>';
     groups().forEach(function(x){ var o=document.createElement("option"); o.value=x; o.textContent=x; qsel.appendChild(o); });
-    if(keepQ && (keepQ === "__all__" || groups().indexOf(keepQ) >= 0)) qsel.value = keepQ;
+    if(keepQ && (keepQ === "__all__" || keepQ === "__sel__" || groups().indexOf(keepQ) >= 0)) qsel.value = keepQ;
     else if(groups().length) qsel.value = groups()[0];
     renderStudents(); renderAttendance(); renderFees(); renderQr(); renderLedger(); renderMsg(); renderGroups(); renderExams(); renderReport(); renderAutoCfg();
     $("hdrInfo").textContent = state.students.length + " طالب";
@@ -2196,7 +2256,10 @@ function amrCardSvg(s, showPh){
     toast("تم تسجيل دفعة " + money(amount) + " لكود " + code + (sn.length ? " + دفع تلقائي للإخوات: " + sn.join("، ") : ""), true);
   };
   $("qrGroup").onchange = renderQr;
-  $("btnPrint").onclick = function(){ window.print(); };
+  $("btnPrint").onclick = function(){
+    if($("qrGroup").value === "__sel__" && !$("qrCards").children.length){ toast("اختار طالب واحد على الأقل الأول", false); return; }
+    window.print();
+  };
   $("btnExport").onclick = function(){
     download("lesson-backup-" + todayISO() + ".json", JSON.stringify(state, null, 2), "application/json");
     wr("amr_last_backup", Date.now()); syncRender();
@@ -2949,7 +3012,7 @@ function amrCardSvg(s, showPh){
       $("acEmail").value = ""; save(); acRender();
       toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
     };
-    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); }
+    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); }
   }
 
 
@@ -3242,4 +3305,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-    </html>
+  </html>
