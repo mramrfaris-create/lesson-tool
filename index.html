@@ -197,6 +197,18 @@
       <p class="small" id="addNote"></p>
     </div>
 
+    <div class="card" id="phCard">
+      <h2>فحص أرقام أولياء الأمور</h2>
+      <p class="small">بيفحص رقم كل طالب. الصيغة الصح: 11 رقم بتبدأ بـ 010 أو 011 أو 012 أو 015. الأرقام اللي مشكلتها بس مسافات أو شرطات أو +20 أو صفر ناقص بتتصلح أوتوماتيك، والباقي بتصلحه بإيدك.</p>
+      <div class="stat">
+        <div><b id="phOk">0</b><span>سليم</span></div>
+        <div><b id="phAuto">0</b><span>يتصلح أوتوماتيك</span></div>
+        <div><b id="phBad">0</b><span>محتاج إيدك</span></div>
+      </div>
+      <button class="btn gold" id="btnPhAuto" style="margin-top:8px">صلّح الأوتوماتيك</button>
+      <ul class="list" id="phList"></ul>
+    </div>
+
     <div class="card">
       <h2>استيراد قائمة طلاب</h2>
       <p class="small">الصق صف لكل طالب بالشكل: الاسم، المجموعة، الصف، رقم ولي الأمر، المصاريف (فاصلة أو تاب بينهم).</p>
@@ -2023,6 +2035,7 @@ function amrCardSvg(s, showPh){
 
   /* ---------------- wiring ---------------- */
   function renderAll(){
+    try{ if(typeof phRender === "function") phRender(); }catch(e){}
     try{ if(typeof cashRender === "function") cashRender(); }catch(e){}
     if(!renderAll.busy){ renderAll.busy = true; try{ if(autoClose()){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} if(typeof syncTouch==="function" && typeof sync!=="undefined") syncTouch(); } }finally{ renderAll.busy = false; } }
     var g = $("sessGroup").value;
@@ -2904,7 +2917,7 @@ function amrCardSvg(s, showPh){
       $("acEmail").value = ""; save(); acRender();
       toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
     };
-    acRender(); try{ cashInit(); }catch(e){ console.error(e); }
+    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); }
   }
 
 
@@ -2949,6 +2962,63 @@ function amrCardSvg(s, showPh){
       save(); toast("اتقفل اليوم", true);
     };
     cashRender();
+  }
+
+
+  /* ---------------- parent phone check / fix ---------------- */
+  function phClean(v){
+    var d = toEn(v).replace(/[^\d]/g, "");
+    if(d.indexOf("0020") === 0) d = d.slice(4);
+    else if(d.length === 12 && d.indexOf("20") === 0) d = d.slice(2);
+    if(d.length === 10 && d.charAt(0) === "1") d = "0" + d;
+    return d;
+  }
+  function phValid(d){ return /^01[0125]\d{8}$/.test(d); }
+  function phStatus(s){
+    var raw = String(s.phone == null ? "" : s.phone).trim();
+    if(!raw) return {k:"missing", raw:raw};
+    if(phValid(raw)) return {k:"ok", raw:raw};
+    var c = phClean(raw);
+    if(phValid(c)) return {k:"auto", raw:raw, fix:c};
+    return {k:"bad", raw:raw, digits:c.length};
+  }
+  function phRender(){
+    var ul = $("phList"); if(!ul) return;
+    var ok = 0, auto = [], bad = [];
+    state.students.forEach(function(s){ var r = phStatus(s); if(r.k === "ok") ok++; else if(r.k === "auto") auto.push([s, r]); else bad.push([s, r]); });
+    $("phOk").textContent = ok; $("phAuto").textContent = auto.length; $("phBad").textContent = bad.length;
+    $("btnPhAuto").style.display = auto.length ? "" : "none";
+    if(ul.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+    ul.innerHTML = "";
+    auto.concat(bad).slice(0, 60).forEach(function(x){
+      var s = x[0], r = x[1], li = document.createElement("li");
+      var why = r.k === "auto" ? "هيتصلح إلى " + r.fix : (r.k === "missing" ? "مفيش رقم" : "رقم غلط (" + r.digits + " رقم)");
+      var t = document.createElement("div"); t.textContent = s.code + " • " + s.name + " — " + why; li.appendChild(t);
+      var inp = document.createElement("input"); inp.inputMode = "tel"; inp.value = r.k === "auto" ? r.fix : r.raw; inp.style.marginTop = "6px"; li.appendChild(inp);
+      var b = document.createElement("button"); b.className = "btn ghost"; b.textContent = "حفظ الرقم"; b.style.marginTop = "6px";
+      b.onclick = function(){
+        var c = phClean(inp.value);
+        if(!phValid(c)){ toast("الرقم لسه مش صح: لازم 11 رقم بتبدأ بـ 010/011/012/015", false); return; }
+        var old = s.phone || ""; s.phone = c;
+        try{ auAdd("صلّح رقم " + s.name + ": " + (old || "فاضي") + " ← " + c); }catch(e){}
+        save(); toast("اتحفظ", true);
+      };
+      li.appendChild(b); ul.appendChild(li);
+    });
+    if(auto.length + bad.length > 60){ var m = document.createElement("li"); m.textContent = "…ومعاهم " + (auto.length + bad.length - 60) + " كمان. صلّح اللي فوق وهيظهروا."; ul.appendChild(m); }
+  }
+  function phInit(){
+    if(!$("phCard")) return;
+    $("btnPhAuto").onclick = function(){
+      var list = state.students.map(function(s){ return [s, phStatus(s)]; }).filter(function(x){ return x[1].k === "auto"; });
+      if(!list.length) return;
+      if(!confirm("هيتصلح " + list.length + " رقم. هاخد نسخة احتياطية الأول. تكمل؟")) return;
+      try{ bkMake("pre", "قبل إصلاح أرقام أولياء الأمور"); }catch(e){}
+      list.forEach(function(x){ x[0].phone = x[1].fix; });
+      try{ auAdd("صلّح أوتوماتيك " + list.length + " رقم ولي أمر"); }catch(e){}
+      save(); toast("اتصلح " + list.length + " رقم", true);
+    };
+    phRender();
   }
 
   /* ---------------- auto group by schedule ---------------- */
