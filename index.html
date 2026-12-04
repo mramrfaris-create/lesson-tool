@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1F3864">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="الدرس">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAACdElEQVR4nO3dsU3EQBBAUYPo4ygDAtqgAkgoiIQOaIOANiiF9CSEBHwdO4b3GvAGX3Nr3Ug+O1zdbfBT56sPwL4JiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkVysffzb69PaA/wBl9f3C59uApEIiERAJIvvQMfW/pYf++xmNv+Ev88EIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEMWuf4lrLPcLqtjJmnOikTiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiLZ6070zA3imac6KROIREAkAiIREImASAREIiASAZEIiERAJIP+ypjzBRq+zgQiERCJgEgG3YHmc0v7yAQiERCJgEgG3YFm7oMe33tmnnAtE4hEQCQCIhEQyaBL9O48P7ysPsK2bdvt483Cp5tAJAIiERCJgEgERLLXt7B/+G3AmUwgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiGSvO9H2mocwgUgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkg9Y5fA9wj0wgEgGRCIjk7HB1t/oM7JgJRCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASAREIiASAZEIiERAJAIiERCJgEgERCIgEgGRCIhEQCQCIhEQiYBIBEQiIBIBkQiIREAkAiIREImASARE8g6H5STJGMps/wAAAABJRU5ErkJggg==">
 <title>نظام إدارة الدرس — الأستاذ عمرو</title>
@@ -15,13 +21,17 @@
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    -webkit-text-size-adjust:100%;text-size-adjust:100%;
     font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif;font-size:16px}
-  body{padding-bottom:74px}
+  body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:10px 14px;
+    padding-top:calc(10px + env(safe-area-inset-top));
+    padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px + env(safe-area-inset-right));
     display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
   header h1{font-size:17px;margin:0;font-weight:700}
   header .sub{font-size:12px;opacity:.85}
-  main{padding:12px;max-width:760px;margin:0 auto}
+  main{padding:12px;padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right));max-width:760px;margin:0 auto}
+  #toast{bottom:calc(84px + env(safe-area-inset-bottom)) !important}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;
     box-shadow:0 1px 3px rgba(16,24,40,.05)}
   .card h2{font-size:15px;margin:0 0 10px;color:var(--navy)}
@@ -104,6 +114,8 @@
   .tt{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
   .tt:last-child{border-bottom:0}
   .tt .d{width:64px;font-weight:700;color:var(--navy)}
+  body.themed .card{background:rgba(255,255,255,.9)}
+  body.themed .msgrow .pv{background:rgba(247,249,252,.9)}
   .sheet{width:100%;border-collapse:collapse;font-size:12px}
   .sheet th,.sheet td{border:1px solid #B9C3D2;padding:4px 3px;text-align:center}
   .sheet th{background:#EEF2F8;color:var(--navy);font-weight:700}
@@ -119,7 +131,7 @@
     body.printatt .sheet{font-size:10pt}
     body.printatt .sheet th,body.printatt .sheet td{border:0.3mm solid #333;padding:2mm 1mm}
     body.printatt .sheet th{background:#eee !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    body{background:#fff;padding:0}
+    body{background:#fff !important;background-image:none !important;padding:0}
     header,nav,.noprint,#toast{display:none !important}
     main{max-width:none;padding:0}
     .card{border:0;box-shadow:none;padding:0;margin:0}
@@ -578,6 +590,11 @@
 
   <!-- ============ البيانات ============ -->
   <section class="tab" id="tab-data">
+    <div class="card" id="themeCard">
+      <h2>🎨 خلفية البرنامج</h2>
+      <p class="small">اختار خلفية برموز رياضية هادية. الكروت والنصوص بتفضل زي ما هي، والطباعة دايمًا بيضا.</p>
+      <div class="chips" id="themeChips"></div>
+    </div>
     <div class="card">
       <h2>☁️ المزامنة (حساب جوجل)</h2>
       <p class="small">بتربط الموبايل والكمبيوتر على نفس البيانات لما يكون في نت. الشغل بيفضل يشتغل أوفلاين وبيتبعت لوحده لما النت يرجع. مفيش حاجة بتترفع غير لما تدوس بنفسك.</p>
@@ -1204,13 +1221,42 @@ function amrCardSvg(s, showPh){
   }
 
   /* ---------------- data ---------------- */
-  function download(name, text, type){
-    var blob = new Blob([text], {type: type || "text/plain;charset=utf-8"});
+  function isIOS(){
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+  function isStandalone(){
+    try{
+      if(window.navigator.standalone === true) return true;
+      return !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    }catch(e){ return false; }
+  }
+  function blobSave(blob, name){
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
-    a.href = url; a.download = name;
+    a.href = url; a.download = name; a.rel = "noopener";
     document.body.appendChild(a); a.click();
-    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+    setTimeout(function(){ if(a.parentNode) a.parentNode.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+  }
+  /* iOS Safari: a share sheet saves the file to Files or sends it on WhatsApp.
+     Anywhere else (Android/Windows) keep the normal download. */
+  function saveBlob(blob, name){
+    if(!isIOS()){ blobSave(blob, name); return; }
+    try{
+      if(navigator.canShare && window.File){
+        var f = new File([blob], name, {type: blob.type || "application/octet-stream"});
+        if(navigator.canShare({files:[f]})){
+          navigator.share({files:[f], title:name}).catch(function(err){
+            if(err && (err.name === "AbortError" || err.name === "NotAllowedError")) return;
+            blobSave(blob, name);
+          });
+          return;
+        }
+      }
+    }catch(e){}
+    blobSave(blob, name);
+  }
+  function download(name, text, type){
+    saveBlob(new Blob([text], {type: type || "text/plain;charset=utf-8"}), name);
   }
   function csvRows(rows){
     return "\ufeff" + rows.map(function(r){
@@ -1225,7 +1271,7 @@ function amrCardSvg(s, showPh){
     if(typeof pcStop==="function") pcStop();
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       $("camNote").style.display = "block";
-      toast("المتصفح ده مش بيدعم الكاميرا. افتح الملف في Chrome.", false);
+      toast(isIOS() ? "المتصفح ده مش بيدعم الكاميرا. افتح اللينك في سفاري." : "المتصفح ده مش بيدعم الكاميرا. افتح الملف في Chrome.", false);
       return;
     }
     if(typeof jsQR !== "function"){
@@ -1249,6 +1295,7 @@ function amrCardSvg(s, showPh){
       })
       .catch(function(err){
         $("camNote").style.display = "block";
+        if(isIOS()) $("camNote").textContent = "الكاميرا مرفوضة. على الآيفون: اضغط «aA» جنب العنوان ← «إعدادات الموقع» ← «الكاميرا» ← «اسمح». ولو التطبيق مفتوح من الشاشة الرئيسية، افتح اللينك في سفاري واسمح بالكاميرا مرة، وبعدها ارجع للتطبيق. وتقدر تسجّل الحضور بالضغط على اسم الطالب.";
         toast("مش قادر أفتح الكاميرا: " + (err && err.message ? err.message : err), false);
       });
   }
@@ -2143,10 +2190,7 @@ function amrCardSvg(s, showPh){
     $("btnXlsx").onclick = function(){
       try{
         var blob = buildWorkbook(exportRows());
-        var url = URL.createObjectURL(blob), a = document.createElement("a");
-        a.href = url; a.download = "lesson-data-" + todayISO() + ".xlsx";
-        document.body.appendChild(a); a.click();
-        setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+        saveBlob(blob, "lesson-data-" + todayISO() + ".xlsx");
         $("xlsNote").textContent = "اتنزّل ملف lesson-data-" + todayISO() + ".xlsx. دوّر عليه في تنزيلات Chrome أو مدير الملفات.";
         toast("جاري تنزيل ملف Excel", true);
       }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
@@ -2160,10 +2204,7 @@ function amrCardSvg(s, showPh){
         sheets.forEach(function(sh, i){
           setTimeout(function(){
             var blob = buildWorkbook([sh]);
-            var url = URL.createObjectURL(blob), a = document.createElement("a");
-            a.href = url; a.download = "حضور-" + sh.name.replace(/[\\\/:*?"<>|]/g, " ").trim() + "-" + m + ".xlsx";
-            document.body.appendChild(a); a.click();
-            setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+            saveBlob(blob, "حضور-" + sh.name.replace(/[\\\/:*?"<>|]/g, " ").trim() + "-" + m + ".xlsx");
           }, i * 900);
         });
         $("arNote").textContent = "اتنزّل " + sheets.length + " ملف (ملف لكل مجموعة) بشهر " + m + ". دوّر عليهم في التنزيلات." + (sheets.length > 1 ? " لو Chrome سأل 'تنزيل ملفات متعددة' اضغط سماح." : "");
@@ -2173,10 +2214,7 @@ function amrCardSvg(s, showPh){
     $("btnTpl").onclick = function(){
       try{
         var blob = buildWorkbook(templateSheets());
-        var url = URL.createObjectURL(blob), a = document.createElement("a");
-        a.href = url; a.download = "ملف-الطلاب-فاضي.xlsx";
-        document.body.appendChild(a); a.click();
-        setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+        saveBlob(blob, "ملف-الطلاب-فاضي.xlsx");
         $("xlsNote").textContent = "اتنزّل الملف الفاضي (ملف-الطلاب-فاضي.xlsx). املاه وبعدين استورده من هنا.";
         toast("جاري تنزيل الملف الفاضي", true);
       }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
@@ -2184,10 +2222,7 @@ function amrCardSvg(s, showPh){
     $("btnGTpl").onclick = function(){
       try{
         var blob = buildWorkbook(groupTemplateSheets());
-        var url = URL.createObjectURL(blob), a = document.createElement("a");
-        a.href = url; a.download = "ملف-المجموعات-فاضي.xlsx";
-        document.body.appendChild(a); a.click();
-        setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
+        saveBlob(blob, "ملف-المجموعات-فاضي.xlsx");
         $("gNote").textContent = "اتنزّل ملف-المجموعات-فاضي.xlsx. املاه وبعدين اختاره من هنا.";
       }catch(e){ toast("مقدرتش أعمل الملف: " + e.message, false); }
     };
@@ -2317,7 +2352,10 @@ function amrCardSvg(s, showPh){
       $("pcWrap").style.display="block"; $("pcStart").textContent="⏹️ وقف المسح";
       if(!pcCanvas){ pcCanvas=document.createElement("canvas"); pcCtx=pcCanvas.getContext("2d",{willReadFrequently:true}); }
       pcTimer=setInterval(pcScanFrame,180);
-    }).catch(function(err){ toast("مش قادر أفتح الكاميرا: " + (err&&err.message?err.message:err), false); });
+    }).catch(function(err){
+      toast("مش قادر أفتح الكاميرا: " + (err&&err.message?err.message:err), false);
+      if(isIOS()) toast("على الآيفون اسمح بالكاميرا من «aA» ← إعدادات الموقع ← الكاميرا", false);
+    });
   }
   function wireV7(){
     $("pcMonth").value = monthNow();
@@ -2335,6 +2373,7 @@ function amrCardSvg(s, showPh){
     try{ if(typeof cashRender === "function") cashRender(); }catch(e){}
     try{ if(typeof dueRender === "function") dueRender(); }catch(e){}
     try{ if(typeof cardSizeApply === "function") cardSizeApply(); }catch(e){}
+    try{ if(typeof themeSync === "function") themeSync(); }catch(e){}
     try{ if(typeof sheetRender === "function" && $("attSheetCard")) sheetRender(); }catch(e){}
     if(!renderAll.busy){ renderAll.busy = true; try{ if(autoClose()){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} if(typeof syncTouch==="function" && typeof sync!=="undefined") syncTouch(); } }finally{ renderAll.busy = false; } }
     var g = $("sessGroup").value;
@@ -3057,9 +3096,7 @@ function amrCardSvg(s, showPh){
   function auCsv(){
     var rows = [["التاريخ","المستخدم","الحركة"]].concat(AU.log.slice().reverse().map(function(r){ return [auFmt(r.ts), r.who, r.m]; }));
     var csv = "\uFEFF" + rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n");
-    var url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
-    var a = document.createElement("a"); a.href = url; a.download = "سجل-الحركات-" + todayISO() + ".csv"; document.body.appendChild(a); a.click();
-    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+    saveBlob(new Blob([csv], {type:"text/csv;charset=utf-8"}), "سجل-الحركات-" + todayISO() + ".csv");
   }
   function wireAudit(){
     auInit();
@@ -3220,7 +3257,7 @@ function amrCardSvg(s, showPh){
       $("acEmail").value = ""; save(); acRender();
       toast("اتسجل المساعد. الصلاحيات لسه مش متطبقة فعلياً.", true);
     };
-    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); } try{ hwInit(); }catch(e){ console.error(e); } try{ dueInit(); }catch(e){ console.error(e); } try{ cardInit(); }catch(e){ console.error(e); } try{ msgStripInit(); }catch(e){ console.error(e); }
+    acRender(); try{ cashInit(); }catch(e){ console.error(e); } try{ phInit(); }catch(e){ console.error(e); } try{ raInit(); }catch(e){ console.error(e); } try{ qsInit(); }catch(e){ console.error(e); } try{ hwInit(); }catch(e){ console.error(e); } try{ dueInit(); }catch(e){ console.error(e); } try{ cardInit(); }catch(e){ console.error(e); } try{ themeInit(); }catch(e){ console.error(e); } try{ msgStripInit(); }catch(e){ console.error(e); }
   }
 
 
@@ -3493,6 +3530,57 @@ function amrCardSvg(s, showPh){
     hwRender();
   }
 
+  /* ---------------- background themes ---------------- */
+  var THEMES = {
+    none: {name:"بدون خلفية", c1:"#F2F4F8", c2:"#F2F4F8", ink:null},
+    sky:  {name:"سماوي", c1:"#EAF3FF", c2:"#D9E9FF", ink:"#2F5597"},
+    mint: {name:"نعناعي", c1:"#E9F8F1", c2:"#D8F1E5", ink:"#1E7A52"},
+    rose: {name:"وردي", c1:"#FDEEF3", c2:"#FBE0EA", ink:"#9C3A5B"},
+    sand: {name:"شمسي", c1:"#FFF6E5", c2:"#FDEDCE", ink:"#8A6100"}
+  };
+  var themeApplied = "";
+  function themeSvg(ink){
+    var it = [[16,48,34,"π"],[150,40,24,"√"],[250,62,30,"∞"],[64,122,26,"÷"],[186,132,28,"×"],[288,152,22,"±"],
+              [26,206,28,"∑"],[128,214,26,"∫"],[232,232,26,"θ"],[76,286,26,"Δ"],[178,296,24,"≈"],[286,300,22,"%"],
+              [300,96,20,"≠"],[18,142,20,"≤"],[262,196,20,"√"]];
+    var out = "<svg xmlns='http://www.w3.org/2000/svg' width='340' height='340'><g fill='" + ink + "' fill-opacity='0.09' font-family='Georgia,Times New Roman,serif'>";
+    it.forEach(function(x){ out += "<text x='" + x[0] + "' y='" + x[1] + "' font-size='" + x[2] + "'>" + x[3] + "</text>"; });
+    return out + "</g></svg>";
+  }
+  function themeGet(){ state.cfg = state.cfg || {}; return THEMES[state.cfg.theme] ? state.cfg.theme : "none"; }
+  function themeApply(){
+    var k = themeGet(), t = THEMES[k], b = document.body;
+    if(k === "none"){
+      b.style.backgroundImage = ""; b.style.backgroundColor = "";
+      b.classList.remove("themed");
+    } else {
+      b.classList.add("themed");
+      b.style.backgroundColor = t.c1;
+      b.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(themeSvg(t.ink)) + '"), linear-gradient(180deg,' + t.c1 + ',' + t.c2 + ')';
+      b.style.backgroundRepeat = "repeat, no-repeat";
+      b.style.backgroundSize = "340px 340px, cover";
+      b.style.backgroundAttachment = "scroll, scroll";
+    }
+    themeApplied = k;
+    themeChipsRender();
+  }
+  function themeSync(){ if(themeGet() !== themeApplied) themeApply(); }
+  function themeChipsRender(){
+    var box = $("themeChips"); if(!box) return;
+    var cur = themeGet(); box.innerHTML = "";
+    Object.keys(THEMES).forEach(function(k){
+      var t = THEMES[k], b = document.createElement("button");
+      b.type = "button"; b.className = "chip";
+      b.style.padding = "9px 14px"; b.style.fontWeight = "700"; b.style.cursor = "pointer";
+      b.style.border = (k === cur ? "2px solid var(--navy)" : "1px solid var(--line)");
+      if(k !== "none"){ b.style.backgroundImage = "linear-gradient(180deg," + t.c1 + "," + t.c2 + ")"; b.style.color = "#1F3864"; }
+      b.textContent = (k === cur ? "✓ " : "") + t.name;
+      b.onclick = function(){ state.cfg = state.cfg || {}; state.cfg.theme = k; themeApply(); save(); toast("اتحفظت الخلفية", true); };
+      box.appendChild(b);
+    });
+  }
+  function themeInit(){ themeApply(); }
+
   /* ---------------- card sizes + printable attendance sheet ---------------- */
   var CARD_SIZES = {"90x55":[90,55], "85x54":[85,54], "70x45":[70,45], "100x60":[100,60]};
   function cardSizeGet(){ state.cfg = state.cfg || {}; var k = state.cfg.cardSize; return CARD_SIZES[k] ? k : "90x55"; }
@@ -3541,6 +3629,17 @@ function amrCardSvg(s, showPh){
     var done = function(){ document.body.classList.remove("printatt"); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done);
     setTimeout(function(){ try{ window.print(); }catch(e){ document.body.classList.remove("printatt"); } }, 120);
+    setTimeout(done, 15000); /* iOS Safari doesn't always fire afterprint */
+  }
+  function iosPrintNote(){
+    if(!(isIOS() && isStandalone())) return;
+    var t = "لو شاشة الطباعة مطلعتش من التطبيق: افتح اللينك في سفاري واطبع من هناك.";
+    ["btnPrint","btnSheet"].forEach(function(id){
+      var b = $(id); if(!b || !b.parentNode) return;
+      if(b.parentNode.querySelector(".iosPrintNote")) return;
+      var p = document.createElement("p"); p.className = "small iosPrintNote"; p.textContent = t;
+      b.parentNode.insertBefore(p, b.nextSibling);
+    });
   }
   function cardInit(){
     cardSizeApply();
@@ -3550,6 +3649,7 @@ function amrCardSvg(s, showPh){
       $("shGroup").onchange = sheetRender;
       $("btnSheet").onclick = sheetPrint;
       sheetRender();
+      iosPrintNote();
     }
   }
 
