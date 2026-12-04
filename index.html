@@ -114,8 +114,9 @@
   .tt{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
   .tt:last-child{border-bottom:0}
   .tt .d{width:64px;font-weight:700;color:var(--navy)}
-  body.themed .card{background:rgba(255,255,255,.9)}
-  body.themed .msgrow .pv{background:rgba(247,249,252,.9)}
+  body.themed .card{background:rgba(255,255,255,0.74);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  body.themed .msgrow .pv{background:rgba(255,255,255,0.74)}
+  body.themed .stat{background:rgba(255,255,255,0.74)}
   .sheet{width:100%;border-collapse:collapse;font-size:12px}
   .sheet th,.sheet td{border:1px solid #B9C3D2;padding:4px 3px;text-align:center}
   .sheet th{background:#EEF2F8;color:var(--navy);font-weight:700}
@@ -132,6 +133,7 @@
     body.printatt .sheet th,body.printatt .sheet td{border:0.3mm solid #333;padding:2mm 1mm}
     body.printatt .sheet th{background:#eee !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{background:#fff !important;background-image:none !important;padding:0}
+    body.themed .card,body.themed .stat,body.themed .msgrow .pv{background:#fff !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
     header,nav,.noprint,#toast{display:none !important}
     main{max-width:none;padding:0}
     .card{border:0;box-shadow:none;padding:0;margin:0}
@@ -3533,17 +3535,17 @@ function amrCardSvg(s, showPh){
   /* ---------------- background themes ---------------- */
   var THEMES = {
     none: {name:"بدون خلفية", c1:"#F2F4F8", c2:"#F2F4F8", ink:null},
-    sky:  {name:"سماوي", c1:"#EAF3FF", c2:"#D9E9FF", ink:"#2F5597"},
-    mint: {name:"نعناعي", c1:"#E9F8F1", c2:"#D8F1E5", ink:"#1E7A52"},
-    rose: {name:"وردي", c1:"#FDEEF3", c2:"#FBE0EA", ink:"#9C3A5B"},
-    sand: {name:"شمسي", c1:"#FFF6E5", c2:"#FDEDCE", ink:"#8A6100"}
+    sky:  {name:"سماوي", c1:"#D5E5FB", c2:"#BAD4F6", ink:"#2F5597"},
+    mint: {name:"نعناعي", c1:"#D0EFE0", c2:"#B3E5CD", ink:"#1E7A52"},
+    rose: {name:"وردي", c1:"#F9D8E4", c2:"#F4BFD2", ink:"#9C3A5B"},
+    sand: {name:"شمسي", c1:"#FDE8C6", c2:"#F9D9A4", ink:"#8A6100"}
   };
   var themeApplied = "";
   function themeSvg(ink){
     var it = [[16,48,34,"π"],[150,40,24,"√"],[250,62,30,"∞"],[64,122,26,"÷"],[186,132,28,"×"],[288,152,22,"±"],
               [26,206,28,"∑"],[128,214,26,"∫"],[232,232,26,"θ"],[76,286,26,"Δ"],[178,296,24,"≈"],[286,300,22,"%"],
               [300,96,20,"≠"],[18,142,20,"≤"],[262,196,20,"√"]];
-    var out = "<svg xmlns='http://www.w3.org/2000/svg' width='340' height='340'><g fill='" + ink + "' fill-opacity='0.09' font-family='Georgia,Times New Roman,serif'>";
+    var out = "<svg xmlns='http://www.w3.org/2000/svg' width='340' height='340'><g fill='" + ink + "' fill-opacity='0.24' font-family='Georgia,Times New Roman,serif'>";
     it.forEach(function(x){ out += "<text x='" + x[0] + "' y='" + x[1] + "' font-size='" + x[2] + "'>" + x[3] + "</text>"; });
     return out + "</g></svg>";
   }
@@ -3558,7 +3560,7 @@ function amrCardSvg(s, showPh){
       b.style.backgroundColor = t.c1;
       b.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(themeSvg(t.ink)) + '"), linear-gradient(180deg,' + t.c1 + ',' + t.c2 + ')';
       b.style.backgroundRepeat = "repeat, no-repeat";
-      b.style.backgroundSize = "340px 340px, cover";
+      b.style.backgroundSize = "400px 400px, cover";
       b.style.backgroundAttachment = "scroll, scroll";
     }
     themeApplied = k;
@@ -3849,4 +3851,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-  </html>
+                                    </html>
