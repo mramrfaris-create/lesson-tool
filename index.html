@@ -2406,7 +2406,92 @@ function amrCardSvg(s, showPh){
   }
 
   /* ---------------- wiring ---------------- */
+  /* ---- v52: أي رقم في «رقم ولي الأمر (إضافي)» ينتقل لخانة «رقم ولي الأمر» ---- */
+  var MIGSPH = {toasted:false, sig:""};
+  function migSphRun(){
+    if(!state || !state.students) return;
+    var cfg = state.cfg = state.cfg || {};
+    var res = cfg.migSph1 || {at:Date.now(), moved:0, same:0, conflicts:[], backup:[], last:0, seenAt:0, confKey:""};
+    var moved = 0, same = 0, conf = [], touched = false;
+    state.students.forEach(function(s){
+      if(!s) return;
+      var ex = normPhone(s.sphone), mn = normPhone(s.phone);
+      if(!ex) return;
+      if(!mn){
+        if((res.backup||[]).length < 3000){ res.backup = res.backup || []; res.backup.push({code:s.code, name:s.name, phone:s.phone||"", sphone:s.sphone||""}); }
+        s.phone = String(s.sphone).trim();
+        s.sphone = "";
+        moved++; touched = true;
+      } else if(ex === mn){
+        s.sphone = "";
+        same++; touched = true;
+      } else {
+        conf.push({code:s.code, name:s.name, phone:String(s.phone).trim(), sphone:String(s.sphone).trim()});
+      }
+    });
+    var confKey = conf.map(function(c){ return c.code + "|" + c.phone + "|" + c.sphone; }).join("~");
+    res.moved = (res.moved||0) + moved;
+    res.same = (res.same||0) + same;
+    res.conflicts = conf;
+    if(touched || confKey !== (res.confKey||"")){ res.last = Date.now(); }
+    res.confKey = confKey;
+    cfg.migSph1 = res;
+    if(touched){
+      try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+      try{ if(typeof syncTouch === "function") syncTouch(); }catch(e){}
+    }
+    migSphBanner();
+  }
+  function migSphBanner(){
+    var sec = document.querySelector("main") || document.getElementById("tab-stu"); if(!sec) return;
+    var res = (state.cfg && state.cfg.migSph1) || null;
+    var box = document.getElementById("migSphBox");
+    var n = res && res.conflicts ? res.conflicts.length : 0;
+    var nothing = !res || (!res.moved && !res.same && !n);
+    if(nothing || (res.seenAt && res.seenAt >= (res.last||0))){ if(box && box.parentNode) box.parentNode.removeChild(box); return; }
+    if(!box){
+      box = document.createElement("div");
+      box.id = "migSphBox"; box.className = "card";
+      box.style.cssText = "background:#FDF0C9;border:1px solid #E6D08A";
+      sec.insertBefore(box, sec.firstChild);
+    }
+    var sig = [res.moved||0, res.same||0, n, (res.conflicts||[]).slice(0,200).map(function(c){ return c.code + "|" + c.phone + "|" + c.sphone; }).join("~")].join("#");
+    if(sig === MIGSPH.sig && box.getAttribute("data-sig") === sig) return;
+    MIGSPH.sig = sig; box.setAttribute("data-sig", sig);
+    var h = '<h2 style="margin-top:0">نقل أرقام «ولي الأمر (إضافي)»</h2>';
+    h += '<p class="small" style="margin:0 0 6px">اتنقل <b>' + (res.moved||0) + '</b> رقم من خانة «رقم ولي الأمر (إضافي)» لخانة «رقم ولي الأمر»، واتشال من الإضافي.';
+    if(res.same) h += ' و' + res.same + ' طالب كان الرقم في الخانتين زي بعض، فاتشال من الإضافي بس.';
+    h += '</p>';
+    if(n){
+      h += '<p class="small" style="margin:0 0 6px;color:#7a1f1f"><b>' + n + ' طالب عندهم رقمين مختلفين</b> — سيبتهم زي ما هم، ومشيت على ولا رقم فيهم. راجعهم وقرر انت:</p>';
+      h += '<div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto">';
+      res.conflicts.slice(0,200).forEach(function(c){
+        h += '<div style="background:#fff;border-radius:8px;padding:6px 8px">'
+          + '<b style="display:block;overflow-wrap:anywhere">' + xmlEsc(c.name) + ' <span class="small">(كود ' + xmlEsc(c.code) + ')</span></b>'
+          + '<span class="small">ولي الأمر: <b dir="ltr">' + xmlEsc(c.phone) + '</b> • إضافي: <b dir="ltr">' + xmlEsc(c.sphone) + '</b></span> '
+          + '<button class="btn ghost" type="button" data-migopen="' + xmlEsc(c.code) + '" style="width:auto;padding:6px 10px;margin-top:4px">افتح الطالب</button>'
+          + '</div>';
+      });
+      h += '</div>';
+    }
+    h += '<div style="margin-top:8px"><button class="btn ghost" type="button" id="migSphOk" style="width:auto;padding:8px 12px">تمام، شفت</button></div>';
+    box.innerHTML = h;
+    var ok = box.querySelector("#migSphOk");
+    if(ok) ok.onclick = function(){ res.seenAt = res.last || Date.now(); state.cfg.migSph1 = res; try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} MIGSPH.sig=""; migSphBanner(); };
+    var btns = box.querySelectorAll("[data-migopen]");
+    for(var i=0;i<btns.length;i++){
+      btns[i].onclick = function(){
+        var code = this.getAttribute("data-migopen");
+        var c = (res.conflicts||[]).filter(function(x){ return String(x.code) === String(code); })[0];
+        var nav = document.querySelector('nav button[data-tab="stu"]'); if(nav) nav.click();
+        var se = document.getElementById("stuSearch");
+        if(se && c){ se.value = c.name; if(typeof se.oninput === "function") se.oninput(); }
+        window.scrollTo(0,0);
+      };
+    }
+  }
   function renderAll(){
+    try{ if(typeof migSphRun === "function") migSphRun(); }catch(e){}
     try{ if(typeof hwRender === "function") hwRender(); }catch(e){}
     try{ if(typeof raRender === "function") raRender(); }catch(e){}
     try{ if(typeof smRender === "function") smRender(); }catch(e){}
@@ -3897,4 +3982,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-  </html>
+         </html>
