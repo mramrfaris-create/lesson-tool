@@ -2963,7 +2963,7 @@ function amrCardSvg(s, showPh){
         toast("اتنزّل " + all.length + " سجل", true);
       }, function(e){ syncFail(e); toast("التنزيل فشل. اتأكد من النت والحساب.", false); });
     };
-    window.addEventListener("online", function(){ sync.err = ""; syncTouch(); syncRender(); });
+    window.addEventListener("online", function(){ sync.err = ""; if(sync.cfg.auto && !sync.denied && (sync.user || sync.cfg.wasIn)){ var go=function(){ if(sync.user && sync.cfg.auto && !sync.denied){ try{ startLive(); }catch(e){} pushNow(false, true).catch(function(){}); } }; if(!sync.be){ getBackend().then(go).catch(function(){}); } else go(); } syncTouch(); syncRender(); });
     window.addEventListener("offline", syncRender);
     syncRender();
     var rdFlag = null; try{ rdFlag = localStorage.getItem("amr_auth_redirect"); }catch(x){}
@@ -3882,4 +3882,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-  </html>
+      </html>
