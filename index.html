@@ -86,6 +86,17 @@
   .list .who{flex:1;min-width:0}
   .list .who b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .list .who span{font-size:12px;color:var(--muted)}
+  /* شاشة الطلاب: الاسم سطر كامل والزرار تحتيه عشان الاسم ما يتقصّش على العرض الضيق */
+  #stuList li{flex-wrap:wrap;align-items:flex-start}
+  #stuList li .who{flex:1 1 100%;min-width:0}
+  #stuList li .who b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.4}
+  #stuList li .who span{display:block;line-height:1.5;margin-top:2px}
+  #stuList li .btn{flex:0 0 auto;margin-top:6px;padding:8px 12px}
+  @media (max-width:380px){ #stuList li .btn{padding:7px 9px;font-size:13px} }
+  /* شاشة الأسماء المتشابهة: النص سطر كامل والزرار تحتيه */
+  #simList li{flex-wrap:wrap;align-items:flex-start}
+  #simList li>div{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+  #simList li .btn{flex:0 0 auto}
   .pill{font-size:12px;padding:4px 10px;border-radius:999px;font-weight:700;white-space:nowrap}
   .pill.p{background:var(--greenbg);color:var(--green)}
   .pill.a{background:var(--redbg);color:var(--red)}
@@ -986,7 +997,7 @@
     rows.slice(0, 1000).forEach(function(s){
       var li = document.createElement("li");
       li.style.flexWrap = "wrap";
-      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost ee" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">تعديل</button><button class="btn ghost ed" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">رسوم</button><button class="btn ghost mv" type="button" style="width:auto;padding:8px 12px;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto;padding:8px 12px">حذف</button>';
+      li.innerHTML = '<div class="who"><b></b><span></span></div><button class="btn ghost ee" type="button" style="width:auto;margin-inline-end:6px">تعديل</button><button class="btn ghost ed" type="button" style="width:auto;margin-inline-end:6px">رسوم</button><button class="btn ghost mv" type="button" style="width:auto;margin-inline-end:6px">نقل</button><button class="btn ghost del" type="button" style="width:auto">حذف</button>';
       li.querySelector("b").textContent = s.name;
       li.querySelector("span").textContent = "كود " + s.code + " • " + (s.group || "بدون مجموعة") + (s.parent ? " • ولي الأمر: " + s.parent : "") + (s.exempt ? " • معفي من المصاريف" : (Number(s.fee)>0 ? " • سعر خاص " + money(s.fee) : (feeOf(s) ? " • " + money(feeOf(s)) + " (سعر المجموعة)" : ""))) + (sibsOf(s).length ? " • إخوات: " + sibsOf(s).map(function(b){ return b.name; }).join("، ") : "");
       li.querySelector(".ee").onclick = function(){
@@ -3882,4 +3893,4 @@ function amrCardSvg(s, showPh){
 })();
 </script>
 </body>
-      </html>
+  </html>
