@@ -134,6 +134,8 @@
   .sheet td.nm{text-align:right;font-weight:700;white-space:nowrap}
   .sheet td.p{color:var(--green);font-weight:700}
   .sheet td.a{color:var(--red);font-weight:700}
+  .sheet th.sn,.sheet td.sn{width:1%;white-space:nowrap;padding-left:0;padding-right:0;font-size:11px;color:#5A6A85;font-weight:700}
+  .sheet th.dt,.sheet td.dt{padding-left:2px;padding-right:2px}
   .sheetWrap{overflow-x:auto}
   @media print{
     body.printatt main > section{display:none !important}
@@ -143,6 +145,8 @@
     body.printatt .sheet{font-size:10pt}
     body.printatt .sheet th,body.printatt .sheet td{border:0.3mm solid #333;padding:2mm 1mm}
     body.printatt .sheet th{background:#eee !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body.printatt .sheet th.sn,body.printatt .sheet td.sn{padding:2mm 0.5mm !important;width:1% !important;white-space:nowrap !important;font-size:9pt !important}
+    body.printatt .sheet th.dt,body.printatt .sheet td.dt{padding:2mm 0.8mm !important}
     body{background:#fff !important;background-image:none !important;padding:0}
     body.themed .card,body.themed .stat,body.themed .msgrow .pv{background:#fff !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
     header,nav,.noprint,#toast{display:none !important}
@@ -3651,16 +3655,16 @@ function amrCardSvg(s, showPh){
     var ss = sheetSessions(g, m);
     var list = studentsOfGroup(g);
     if(!list.length){ out.innerHTML = '<p class="small">مفيش طلبة في المجموعة دي.</p>'; return; }
-    var h = '<div class="sheetWrap"><table class="sheet"><thead><tr><th>الطالب</th>';
-    ss.forEach(function(x){ h += "<th>" + String(x.date||"").slice(8,10) + "</th>"; });
+    var h = '<div class="sheetWrap"><table class="sheet"><thead><tr><th class="sn">م</th><th>الطالب</th>';
+    ss.forEach(function(x){ h += '<th class="dt">' + String(x.date||"").slice(8,10) + "</th>"; });
     h += "<th>حضر</th><th>غاب</th></tr></thead><tbody>";
-    list.forEach(function(st){
+    list.forEach(function(st, si){
       var c = String(st.code), pr = 0, ab = 0, row = "";
       ss.forEach(function(x){
         var isP = (x.present||[]).map(String).indexOf(c) >= 0, isA = (x.absent||[]).map(String).indexOf(c) >= 0;
-        if(isP){ pr++; row += '<td class="p">✓</td>'; } else if(isA){ ab++; row += '<td class="a">✗</td>'; } else row += "<td></td>";
+        if(isP){ pr++; row += '<td class="dt p">✓</td>'; } else if(isA){ ab++; row += '<td class="dt a">✗</td>'; } else row += '<td class="dt"></td>';
       });
-      h += '<tr><td class="nm">' + st.name + '</td>' + row + "<td>" + pr + "</td><td>" + ab + "</td></tr>";
+      h += '<tr><td class="sn">' + (si + 1) + '</td><td class="nm">' + st.name + '</td>' + row + "<td>" + pr + "</td><td>" + ab + "</td></tr>";
     });
     h += "</tbody></table></div>";
     h += '<p class="small">' + g + " • " + monthName(m) + " • " + ss.length + " حصة مسجلة • " + list.length + " طالب • اتطبع في " + todayISO() + "</p>";
