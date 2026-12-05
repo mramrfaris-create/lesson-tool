@@ -9,7 +9,17 @@
   import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
   import {getAuth, signInWithPopup, GoogleAuthProvider} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
   var CFG = {apiKey:"AIzaSyAvukHNTUOnO0cp6VhXq0jeC_pHs3fSJ-U", authDomain:"amr-lesson-tool.firebaseapp.com", projectId:"amr-lesson-tool", storageBucket:"amr-lesson-tool.firebasestorage.app", messagingSenderId:"292082503091", appId:"1:292082503091:web:51ad4e20a85396d3724fc6"};
-  var state = new URLSearchParams(location.search).get("state") || "";
+  var DEFAULT_RET = "com.faris.lessons://auth";
+  var qs = new URLSearchParams(location.search);
+  var state = qs.get("state") || "";
+  function pickReturn(v){
+    v = String(v || "").trim();
+    if(v === DEFAULT_RET) return DEFAULT_RET;
+    var m = /^http:\/\/(localhost|127\.0\.0\.1):(\d{1,5})\/__auth\/cb$/.exec(v);
+    if(m){ var pn = parseInt(m[2], 10); if(pn >= 1 && pn <= 65535) return v; }
+    return DEFAULT_RET;
+  }
+  var RET = pickReturn(qs.get("return"));
   var msg = document.getElementById("msg");
   var auth = getAuth(initializeApp(CFG));
   function back(url, text, cls){
@@ -26,10 +36,10 @@
       var c = GoogleAuthProvider.credentialFromResult(r);
       var id = (c && c.idToken) || "", at = (c && c.accessToken) || "";
       if(!id && !at){ throw {code:"no-credential"}; }
-      back("com.faris.lessons://auth#id=" + encodeURIComponent(id) + "&at=" + encodeURIComponent(at) + "&state=" + encodeURIComponent(state), "تمام.", "ok");
+      back(RET + "#id=" + encodeURIComponent(id) + "&at=" + encodeURIComponent(at) + "&state=" + encodeURIComponent(state), "تمام.", "ok");
     }catch(e){
       var code = (e && e.code) || (e && e.message) || "unknown";
-      back("com.faris.lessons://auth#error=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state), "فشل تسجيل الدخول. الكود: " + code, "err");
+      back(RET + "#error=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state), "فشل تسجيل الدخول. الكود: " + code, "err");
     }
   };
 </script></body></html>
