@@ -789,6 +789,7 @@
   }
   function feeOf(s){
     if(!s || s.exempt) return 0;
+    try{ if(window.__sibFee){ var sv = window.__sibFee(s); if(sv != null) return sv; } }catch(e){}
     var f = Number(s.fee)||0; if(f > 0) return f;
     var gm = state.gmeta && state.gmeta[s.group]; return (gm && Number(gm.fee)) || 0;
   }
@@ -2347,7 +2348,7 @@ function amrCardSvg(s, showPh){
     var m=pcMonth(), already=paidInMonth(code, m), box=$("pcBox");
     var dup = already>0;
     if(dup) beep(false);
-    if($("pcAuto").checked && !dup && amount>0){ pcCommit(code, amount); return; }
+    if($("pcAuto").checked && !dup && amount>0 && !(window.__pcHold && window.__pcHold(code))){ pcCommit(code, amount); return; }
     pcPending={code:code};
     box.className = dup ? "warn" : ""; box.style.display="block"; box.innerHTML="";
     var t=document.createElement("div"); t.innerHTML="<b></b> <span class='small'></span>";
@@ -2363,6 +2364,7 @@ function amrCardSvg(s, showPh){
     var d1=document.createElement("div"); d1.appendChild(inp); row.appendChild(d1);
     var d2=document.createElement("div"); d2.appendChild(ok); row.appendChild(d2); box.appendChild(row);
     box.appendChild(no);
+    try{ if(window.__pcExtra) window.__pcExtra(code, box); }catch(e){}
   }
   function pcScanFrame(){
     var v=$("pcCam"); if(!v||!v.videoWidth) return;
@@ -2524,6 +2526,7 @@ function amrCardSvg(s, showPh){
     if(keepQ && (keepQ === "__all__" || keepQ === "__sel__" || groups().indexOf(keepQ) >= 0)) qsel.value = keepQ;
     else if(groups().length) qsel.value = groups()[0];
     renderStudents(); renderAttendance(); renderFees(); renderQr(); renderLedger(); renderMsg(); renderGroups(); renderExams(); renderReport(); renderAutoCfg();
+    try{ if(window.__xRender) window.__xRender(); }catch(e){}
     $("hdrInfo").textContent = state.students.length + " طالب";
     $("storeInfo").textContent = "الطلاب: " + state.students.length +
       " • الحصص المسجلة: " + state.sessions.length +
@@ -3976,10 +3979,12 @@ function amrCardSvg(s, showPh){
     $("cfgSave").addEventListener("click", saveCardCfg);
     renderQr();
     
+  window.__LX={st:function(){return state;},cfg:function(){return state.cfg||(state.cfg={});},money:money,byCode:byCode,toEn:toEn,save:save,renderAll:renderAll,todayISO:todayISO};
   renderAll();
   autoGroupTick();
   if("serviceWorker" in navigator && location.protocol.indexOf("http")===0){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
 })();
 </script>
+<script src="extra.js"></script>
 </body>
-         </html>
+      </html>
